@@ -2485,7 +2485,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .marble-ranking-power--giant { color: #ffd775; }
 .marble-ranking-power--tiny { color: #d9a0ff; }
 .marble-event-feed { position: absolute; z-index: 5; left: 14px; bottom: 14px; width: min(246px, 38%); padding: 8px 10px; border: 1px solid rgba(113,168,181,.27); border-radius: 9px; background: rgba(2,9,13,.9); box-shadow: 0 8px 24px rgba(0,0,0,.52); pointer-events: none; }
-.marble-event-feed.has-event { border-color: rgba(217,124,255,.48); animation: marble-power-enter .28s ease-out both; }
+.marble-event-feed.has-event { border-color: rgba(217,124,255,.48); }
 .marble-event-feed__label { display: flex; align-items: center; gap: 4px; color: #91abb0; font-size: 12px; font-weight: 900; text-transform: uppercase; }
 .marble-event-feed__event, .marble-event-feed__empty { overflow: hidden; display: flex; align-items: center; gap: 5px; margin-top: 3px; color: #f5ffff; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .marble-event-feed__event small { overflow: hidden; flex: 1 1 auto; min-width: 0; margin: 0; color: #d8a1f2; font-weight: 700; text-overflow: ellipsis; }
@@ -2562,7 +2562,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .result-reveal--marbles { box-shadow: 0 0 0 1px rgba(255,255,255,.04), 0 30px 100px #000, 0 0 85px rgba(217,124,255,.13); }
 
 @keyframes marble-gauge-spin { to { transform: rotate(360deg); } }
-@keyframes marble-power-enter { from { opacity: 0; transform: translateX(-10px); } }
 @keyframes marble-render-pulse { 50% { opacity: .42; transform: scale(.75); } }
 
 .marble-setup-difficulty { margin-top: 10px; padding: 9px; border: 1px solid rgba(9,224,223,.16); border-radius: 10px; background: linear-gradient(100deg, rgba(9,224,223,.055), rgba(4,14,19,.72)); }

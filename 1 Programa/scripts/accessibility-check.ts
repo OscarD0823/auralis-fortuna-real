@@ -52,7 +52,10 @@ for (const cameraLabel of ["PERSECUCIÓN", "A BORDO", "LATERAL", "AÉREA"]) {
   if (!marbleRace.includes(cameraLabel)) throw new Error(`Falta el modo de cámara de Canicas: ${cameraLabel}`);
 }
 if (!marbleRace.includes("data-camera-director") || !marbleRace.includes("Director estable: sigue al líder")) {
-  throw new Error("Canicas debe incluir un director automático de cámara verificable.");
+  throw new Error("Canicas debe permitir activar el director automático de cámara.");
+}
+if (!marbleRace.includes("Vista general fija") || !marbleRace.includes("[cameraDirectorEnabled, setCameraDirectorEnabled] = useState(false)")) {
+  throw new Error("Canicas debe iniciar con la vista general fija.");
 }
 if (!marbleRace.includes("Posición que decide el resultado") || !setup.includes("¿Qué posición decide?")) {
   throw new Error("Canicas debe permitir elegir de forma accesible si decide el primero o el último.");
@@ -61,13 +64,13 @@ for (const eventName of ["Pista congelada", "Río", "Tornado", "Temblor"]) {
   if (!marbleRace.includes(eventName)) throw new Error(`Falta explicar el evento de Canicas: ${eventName}.`);
 }
 if (
-  !marbleScene.includes("turboTurbulence")
+  !marbleScene.includes("FOLLOW_CAMERA_FOV")
   || !marbleScene.includes("cameraDistance")
   || !marbleScene.includes("cameraOcclusionGuard")
   || !marbleScene.includes("findOverheadTrackY")
   || !marbleScene.includes('"underpass"')
 ) {
-  throw new Error("La cámara de Canicas no contiene el encuadre amplio, corredor bajo puentes y descontrol de Turbo.");
+  throw new Error("La cámara de Canicas debe mantener un campo de visión fijo y conservar el paso bajo puentes.");
 }
 if (!css.includes(".marble-race { width: 100%; max-width: 100%; min-width: 0;")) {
   throw new Error("Canicas debe ajustarse al ancho disponible sin crear desplazamiento horizontal.");

@@ -44,13 +44,13 @@ for (const scale of [2, 2.7, 3.5]) {
     assert.ok(far > 90, "Los escenarios grandes requieren más alcance que la cámara antigua.");
   }
 }
-for (const speed of [0, 0.3, 0.7, 1]) {
-  const straight = marbleChaseFraming(1, speed);
-  const bend = marbleChaseFraming(0, speed);
+for (const radius of [0.085, 0.16, 0.22]) {
+  const straight = marbleChaseFraming(1, radius);
+  const bend = marbleChaseFraming(0, radius);
   assert.ok(bend.distance < straight.distance && bend.height > straight.height && bend.anticipation > straight.anticipation, "La cámara debe acercarse y anticipar más en curvas.");
   for (let dot = -1; dot <= 1; dot += 0.01) {
-    const frame = marbleChaseFraming(dot, speed);
-    assert.ok(frame.distance >= 3.54 && frame.distance <= 5.26 && frame.fov >= 57 && frame.fov <= 63);
+    const frame = marbleChaseFraming(dot, radius);
+    assert.ok(frame.distance >= 2.4 && frame.distance <= 4.85);
   }
 }
 for (const fps of [30, 60, 144]) {
@@ -63,7 +63,7 @@ for (const fps of [30, 60, 144]) {
     Object.assign(previous, anchor);
   }
 }
-assert.ok(marbleChaseFraming(1, 1, 0.085).distance < marbleChaseFraming(1, 1, 0.22).distance, "Las listas grandes necesitan encuadrar más cerca sus canicas pequeñas.");
+assert.ok(marbleChaseFraming(1, 0.085).distance < marbleChaseFraming(1, 0.22).distance, "Las listas grandes necesitan encuadrar más cerca sus canicas pequeñas.");
 for (const length of [20, 100, 600]) {
   const distances = measureCameraPath([point(0), point(length * 0.1), point(length)]);
   const progress = 0.8;

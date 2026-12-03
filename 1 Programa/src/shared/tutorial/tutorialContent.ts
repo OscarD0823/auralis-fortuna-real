@@ -56,7 +56,7 @@ export const gameGuides: Record<PlayableGameId, GameGuide> = {
     summary: "Una pista modular cuya longitud, altura, trampas y eventos crecen de verdad con la dificultad.",
     steps: [
       { title: "Define dificultad y llegada", description: "Elige Fácil, Media o Difícil y decide si cuenta la primera o la última canica. Puedes generar otro mapa mientras la ronda no esté sellada.", action: "Comprueba los controles antes de abrir la compuerta." },
-      { title: "Escoge una cámara", description: "Vista general muestra toda la carrera. Persecución abre el encuadre y mira hacia delante; si hay una pista elevada, baja por el corredor inferior sin atravesarla. A bordo, Lateral y Aérea ofrecen otros ángulos.", action: "Elige un nombre o deja que el director estable siga la posición decisiva." },
+      { title: "Escoge una cámara", description: "Vista general muestra toda la carrera desde un encuadre fijo. Persecución mira hacia delante y detecta los pasos bajo tramos elevados. A bordo, Lateral y Aérea ofrecen otros ángulos.", action: "Elige un nombre para seguir una canica o activa AUTO para seguir la posición decisiva." },
       { title: "Observa poderes y eventos", description: "Turbo provoca más descontrol. Hielo, río, tornado y temblor aparecen durante el recorrido y afectan el movimiento.", action: "Mira la pista y el registro de eventos durante la carrera." },
       { title: "Recuperación y meta", description: "Si una canica abandona la pista vuelve de forma segura al inicio. La posición elegida decide quién gana o sale.", action: "Pulsa Iniciar carrera y sigue la clasificación." },
     ],

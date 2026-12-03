@@ -4,11 +4,13 @@ import {
   getMarbleMotion,
   marbleDifficultyConfig,
   prepareMarbleRace,
+  type MarbleTrack,
   type MarblePower,
   type MarbleRacer,
   validateMarbleTrack,
   MARBLE_MIN_LEVEL_CLEARANCE_M,
   MARBLE_DECK_THICKNESS_M,
+  MARBLE_GEOMETRY_V3_PREFIX,
 } from "../src/games/marbles/marbleRaceEngine.ts";
 import { MARBLE_TRACK_PIECE_SPECS } from "../src/games/marbles/marbleTrackPieceKit.ts";
 import { measureMarbleTrackSpace } from "./marble-layout-metrics.ts";
@@ -17,6 +19,7 @@ import { marbleLayoutIds } from "../src/games/marbles/marbleTrackLayouts.ts";
 const difficulties: MarbleDifficulty[] = ["easy", "medium", "hard"];
 const seedsPerDifficulty = 120;
 const allSignatures = new Set<string>();
+const previousDifficultyTracks = new Map<string, MarbleTrack>();
 const motionPowers: readonly MarblePower[] = ["boost", "shield", "freeze", "reverse", "giant", "tiny", "restart"];
 const reversingPowers = new Set<MarblePower>(["reverse", "restart"]);
 const motionPowerPositions = [0.12, 0.48, 0.89] as const;
@@ -57,7 +60,7 @@ const verifyMotionContracts = () => {
   let maximumTurboInstability = 0;
 
   difficulties.forEach((difficulty) => {
-    const track = generateMarbleTrack(`fortuna-motion-${difficulty}`, difficulty);
+    const track = generateMarbleTrack(`${MARBLE_GEOMETRY_V3_PREFIX}fortuna-motion-${difficulty}`, difficulty);
 
     motionPowers.forEach((power, powerIndex) => {
       motionPowerPositions.forEach((powerAt, positionIndex) => {
@@ -235,7 +238,7 @@ const reports = difficulties.map((difficulty) => {
   const sampleSeeds: Array<{ seed: string; signature: string; coverage: number; bridges: number }> = [];
 
   for (let index = 0; index < seedsPerDifficulty; index += 1) {
-    const seed = `fortuna-${difficulty}-${String(index + 1).padStart(3, "0")}`;
+    const seed = `${MARBLE_GEOMETRY_V3_PREFIX}fortuna-${String(index + 1).padStart(3, "0")}`;
     const startedAt = performance.now();
     const track = generateMarbleTrack(seed, difficulty);
     generationTimes.push(performance.now() - startedAt);
@@ -245,6 +248,17 @@ const reports = difficulties.map((difficulty) => {
     const coverage = (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys));
     const bridges = track.sections.filter((section) => section.bridgeLift > 0).length;
     const elevationPeak = Math.max(...track.points.map((point) => point.elevation ?? 0));
+    const previousTrack = previousDifficultyTracks.get(seed);
+    if (previousTrack && (
+      track.layout !== previousTrack.layout
+      || track.trackWidth >= previousTrack.trackWidth
+      || track.lengthMeters <= previousTrack.lengthMeters
+      || track.obstacles.length <= previousTrack.obstacles.length
+      || elevationPeak <= (previousTrack.points[0].elevation ?? 0)
+    )) {
+      throw new Error(`${seed}/${difficulty}: el mapa debe conservar su familia y ser más largo, alto, estrecho y concurrido.`);
+    }
+    previousDifficultyTracks.set(seed, track);
     const edge = edgeForPoint(track.points[0].x, track.points[0].y);
     layouts[track.layout] += 1;
     if (track.layout === "canyon") starts[edge] += 1;

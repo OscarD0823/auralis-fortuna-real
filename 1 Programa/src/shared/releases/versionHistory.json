@@ -1,5 +1,27 @@
 [
   {
+    "version": "1.1.3",
+    "date": "2026-12-03",
+    "title": "Canicas con cámara fija y pistas más exigentes",
+    "notice": "Mejoras de Canicas 3D en las carreras nuevas y en la presentación de rondas recuperadas.",
+    "groups": [
+      {
+        "title": "Cámara y materiales",
+        "items": [
+          "La carrera abre en una vista general fija. El seguimiento se activa desde el control de cámara.",
+          "Se retiraron las sacudidas y los cambios de zoom ligados al turbo y al clima. Los avisos aparecen sobre la pista.",
+          "El circuito tiene texturas de concreto y barandillas de acero mate. Las canicas tienen vetas y reflejos más suaves."
+        ]
+      },
+      {
+        "title": "Dificultad del recorrido",
+        "items": [
+          "En mapas nuevos, Fácil ofrece una pista ancha y curvas abiertas. Media añade desnivel y obstáculos. Difícil estrecha la pista e incorpora curvas cerradas y descensos más pronunciados."
+        ]
+      }
+    ]
+  },
+  {
     "version": "1.1.2",
     "date": "2026-10-16",
     "title": "Animación de inicio reparada",

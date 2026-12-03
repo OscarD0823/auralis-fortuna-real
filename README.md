@@ -136,19 +136,16 @@ logo. Es solo una apariencia alternativa: no oculta ni borra registros.
 ## Canicas y bosque de Patos (BETA)
 
 Las canicas generan tres familias: **Cañón sinuoso**, **Espiral descendente** y
-**Trébol de circuitos**. La semilla determina la forma y la orientación; los
-recorridos siguen siendo continuos, con curvas amplias y sin cruces planos forzados.
-Los niveles independientes superan 30 cm libres; las rampas conectan niveles de
-forma continua. El cañón conserva tres, cuatro o cinco terrazas; las otras formas
-descienden mediante órbitas. Fácil tiene 5,6 m de desnivel, Media 11,2 m y Difícil
-18,5 m. Sus áreas de referencia son 56 × 42 m, 75,6 × 56,7 m y 98 × 73,5 m;
-la longitud real aparece en el panel del mapa. Aumentan también obstáculos y eventos.
-Hielo, río, tornado y temblor alteran avance, velocidad y desplazamiento de las
-pelotas. Se conserva el resultado sellado; los eventos no habilitan manipularlo.
-Persecución calcula distancias en metros, anticipa los giros, adapta distancia y
-altura en curvas y evita tableros, barandillas y piezas. La sacudida de cámara
-está limitada para mantener la lectura sin quitar los efectos sobre las pelotas;
-Desde la canica, Lateral y Aérea ofrecen otros encuadres.
+**Trébol de circuitos**. En mapas nuevos, puedes comparar la misma familia al cambiar
+la dificultad. Fácil ofrece una pista de 2,8 m de ancho, curvas abiertas y 5,6 m de
+desnivel. Media combina un ancho de 2,3 m con 12,5 m de desnivel y más obstáculos.
+Difícil usa tramos de 1,9 m, curvas cerradas y 23 m de desnivel. El panel muestra
+la longitud del recorrido. Hielo, río, tornado y temblor afectan el avance de las
+canicas y se anuncian sobre la pista.
+
+La carrera abre en una vista general fija. Puedes seguir a una canica con las
+cámaras Persecución, A bordo, Lateral y Aérea, o activar AUTO para seguir la
+posición que decide la ronda.
 
 Patos permite bandadas de hasta cinco objetivos, además de prácticas de uno o dos.
 Algunos vuelan; otros asoman entre árboles y pasto y vuelven a ocultarse. Un pato
@@ -318,13 +315,29 @@ salga de él.
 <!-- VERSION-HISTORY:START -->
 ## Historial de cambios
 
-Versión actual del código: **1.1.2**. También disponible desde **Novedades** dentro del programa, sin conexión.
+Versión actual del código: **1.1.3**. También disponible desde **Novedades** dentro del programa, sin conexión.
 
 Los cambios se resumen por función; los enlaces llevan al registro original. Las fechas de Releases usan el día de publicación en Colombia. Las versiones sin un Release conservado lo indican expresamente.
 
+### 1.1.2 → 1.1.3 — Canicas con cámara fija y pistas más exigentes
+
+Fecha: 2026-12-03. Versión actual del código.
+
+Mejoras de Canicas 3D en las carreras nuevas y en la presentación de rondas recuperadas.
+
+#### Cámara y materiales
+
+- La carrera abre en una vista general fija. El seguimiento se activa desde el control de cámara.
+- Se retiraron las sacudidas y los cambios de zoom ligados al turbo y al clima. Los avisos aparecen sobre la pista.
+- El circuito tiene texturas de concreto y barandillas de acero mate. Las canicas tienen vetas y reflejos más suaves.
+
+#### Dificultad del recorrido
+
+- En mapas nuevos, Fácil ofrece una pista ancha y curvas abiertas. Media añade desnivel y obstáculos. Difícil estrecha la pista e incorpora curvas cerradas y descensos más pronunciados.
+
 ### 1.1.1 → 1.1.2 — Animación de inicio reparada
 
-Fecha: 2026-10-16. Versión actual del código.
+Fecha: 2026-10-16.
 
 Actualización de la misma aplicación. Conserva participantes y resultados.
 

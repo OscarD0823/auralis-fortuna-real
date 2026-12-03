@@ -128,13 +128,13 @@ La mesa admite listas de 2 a 200 participantes.
 - Cada canica conserva el número y color de su participante durante la carrera.
 - Elige Primero o Último antes de iniciar. Esa posición determina quién gana
   en Ganador directo o quién sale en Eliminación.
-- Fácil, Medio y Difícil cambian longitud, altura, obstáculos, eventos y duración.
+- Fácil, Media y Difícil cambian el ancho, las curvas, los descensos y los obstáculos.
 - Los niveles tienen más de 30 cm libres entre terrazas independientes; las
   rampas las conectan de forma continua. Hielo, río, tornado y temblor alteran
   velocidad y desplazamiento de las pelotas.
 - La pista se genera de nuevo para cada ronda.
-- El director AUTO sigue al líder en Ganador directo o a la última canica en
-  riesgo durante Eliminación. Puedes desactivarlo para elegir manualmente.
+- La carrera abre en vista general fija. Puedes activar AUTO para seguir
+  la posición que decide la ronda.
 - El selector de cámara permite seguir a cualquier participante. Las flechas
   cambian de canica; el botón de estilo cambia entre persecución, a bordo, lateral y aérea.
 - Si una canica sale del canal, regresa de forma segura a la salida.

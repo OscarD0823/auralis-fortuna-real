@@ -268,6 +268,17 @@ export const marbleDifficultyConfig: Record<MarbleDifficulty, DifficultyConfig> 
   },
 };
 
+// The seed also identifies the geometry so a saved commitment reconstructs
+// the same map, including rounds created with the older UUID-only seeds.
+export const MARBLE_GEOMETRY_V3_PREFIX = "m3-";
+const marbleGeometryV3 = {
+  easy: { width: 92, height: 5.6, gradeVariation: 0.12 },
+  medium: { width: 76, height: 12.5, gradeVariation: 0.5 },
+  hard: { width: 62, height: 23, gradeVariation: 0.84 },
+};
+
+export const marbleTrackWidthMeters = (track: MarbleTrack) => track.trackWidth / 33;
+
 const POWER_SEQUENCE: MarblePower[] = ["boost", "shield", "freeze", "reverse", "giant", "tiny", "restart"];
 const TRACK_NAMES = ["Fábrica Fortuna", "Circuito Imperial", "Corona Mecánica", "Fundición Real", "Taller de Neón"];
 const ZONE_SEQUENCE: Record<TrackZoneType, { label: string; color: string }> = {
@@ -408,7 +419,7 @@ export const createMarbleSeed = () => {
   if (typeof crypto === "undefined" || !("randomUUID" in crypto)) {
     throw new Error("Este equipo no ofrece una fuente criptográfica segura para Canicas.");
   }
-  return crypto.randomUUID();
+  return MARBLE_GEOMETRY_V3_PREFIX + crypto.randomUUID();
 };
 
 interface ModuleGeometryDefinition {
@@ -511,14 +522,15 @@ interface ModuleRange {
 /** Resample a complete guide into connected industrial modules. */
 const assembleModuleRoute = (
   plans: readonly SectionPlan[], random: () => number, rows: number, difficulty: MarbleDifficulty, seed: string,
+  revisedGeometry: boolean,
 ) => {
   // Geometry must not consume the stream used to assign powers and results.
   // 1.0.9 consumed four guide draws before the module weights; preserve that
   // contract so an already committed race keeps its winner after updating.
   for (let draw = 0; draw < 4; draw += 1) random();
-  const geometryRandom = seededRandom(`geometry-v2-${difficulty}-${seed}`);
+  const geometryRandom = seededRandom(revisedGeometry ? `geometry-v3-${seed}` : `geometry-v2-${difficulty}-${seed}`);
   const layout = marbleLayoutIds[Math.floor(geometryRandom() * marbleLayoutIds.length)];
-  const guide = buildMarbleGuide(layout, difficulty, geometryRandom, rows);
+  const guide = buildMarbleGuide(layout, difficulty, geometryRandom, rows, revisedGeometry);
   const gap = 0.72 / (rows - 1);
   const weights = plans.map(() => 0.86 + random() * 0.28);
   const totalWeight = weights.reduce((a, b) => a + b, 0);
@@ -570,21 +582,13 @@ interface SectionDraft {
 export const MARBLE_MIN_LEVEL_CLEARANCE_M = 0.3;
 export const MARBLE_DECK_THICKNESS_M = 0.64;
 
-const buildVerticalProfile = (
-  drafts: readonly SectionDraft[], difficulty: MarbleDifficulty,
-) => {
-  const config = marbleDifficultyConfig[difficulty];
-  // Every terrace has substantially more room than the required 30 cm.
-  // Connections descend continuously; no randomly raised piece crosses another lane.
-  const height = Math.max(config.maximumElevation, config.rows * (MARBLE_DECK_THICKNESS_M + MARBLE_MIN_LEVEL_CLEARANCE_M));
-  return [...drafts.map((draft) => roundPoint(height * (1 - draft.startProgress))), 0];
-};
-
 export const generateMarbleTrack = (
   seed: string,
   difficulty: MarbleDifficulty = "medium",
 ): MarbleTrack => {
   const config = marbleDifficultyConfig[difficulty];
+  const geometry = seed.startsWith(MARBLE_GEOMETRY_V3_PREFIX) ? marbleGeometryV3[difficulty] : undefined;
+  const trackWidth = geometry?.width ?? config.trackWidth;
   const random = seededRandom(`track-${difficulty}-${seed}`);
   const plans: SectionPlan[] = Array.from({ length: config.sectionCount }, (_, index) => {
     const zoneIndex = Math.min(
@@ -598,7 +602,7 @@ export const generateMarbleTrack = (
         : sectionTypeForZone(config.zoneTypes[zoneIndex], index, random);
     return { type, zoneIndex, definition: pickSectionModule(type, index, random) };
   });
-  const assembly = assembleModuleRoute(plans, random, config.rows, difficulty, seed);
+  const assembly = assembleModuleRoute(plans, random, config.rows, difficulty, seed, Boolean(geometry));
   const flatPoints = assembly.points;
   const distances = pointDistances(flatPoints);
   const totalDistance = distances[distances.length - 1] || 1;
@@ -645,7 +649,14 @@ export const generateMarbleTrack = (
       clearance: range.clearance,
     };
   });
-  const elevations = buildVerticalProfile(sectionDrafts, difficulty);
+  const height = Math.max(geometry?.height ?? config.maximumElevation, config.rows * (MARBLE_DECK_THICKNESS_M + MARBLE_MIN_LEVEL_CLEARANCE_M));
+  const gradeVariation = geometry?.gradeVariation ?? 0;
+  const gradeWave = 4 * Math.PI;
+  // Two long descents with level approaches. The continuous slope keeps
+  // the deck smooth through module joins and always descending.
+  const elevationAt = (progress: number) =>
+    roundPoint(height * (1 - progress + gradeVariation * Math.sin(progress * gradeWave) / gradeWave));
+  const elevations = [...sectionDrafts.map((draft) => elevationAt(draft.startProgress)), 0];
   const maximumBank = difficulty === "easy" ? 0.16 : difficulty === "medium" ? 0.24 : 0.31;
   const maximumBridgeLift = config.maximumBridgeLift;
   const bridgeLifts = sectionDrafts.map((draft) => draft.clearance < 0.07
@@ -671,9 +682,9 @@ export const generateMarbleTrack = (
       const connectorBank = connectorBanks[sectionIndex] * (1 - local) + connectorBanks[sectionIndex + 1] * local;
       const bankBulge = (sectionBanks[sectionIndex] - (connectorBanks[sectionIndex] + connectorBanks[sectionIndex + 1]) / 2) * Math.sin(local * Math.PI);
       const bridgeArch = Math.sin(local * Math.PI) * bridgeLifts[sectionIndex];
-      points[pointIndex].elevation = roundPoint(
-        elevations[sectionIndex] * (1 - smoothLocal) + elevations[sectionIndex + 1] * smoothLocal + bridgeArch,
-      );
+      points[pointIndex].elevation = geometry
+        ? elevationAt(distances[pointIndex] / totalDistance)
+        : roundPoint(elevations[sectionIndex] * (1 - smoothLocal) + elevations[sectionIndex + 1] * smoothLocal + bridgeArch);
       points[pointIndex].bank = roundPoint(clamp(connectorBank + bankBulge, -maximumBank, maximumBank));
     }
   });
@@ -766,7 +777,7 @@ export const generateMarbleTrack = (
     } satisfies MarbleTrackEvent;
   });
   const checkpoints = zones.slice(0, -1).map((zone) => zone.endProgress);
-  const signature = `${difficulty}-${hashSeed(`${seed}-${points.map((point) => `${point.x},${point.y},${point.elevation}`).join("|")}-${sections.map((section) => section.moduleId).join("|")}-${events.map((event) => `${event.type}:${event.progress}`).join("|")}`).toString(36)}`;
+  const signature = `${difficulty}-${hashSeed(`${seed}${geometry ? `-width-${trackWidth}` : ""}-${points.map((point) => `${point.x},${point.y},${point.elevation}`).join("|")}-${sections.map((section) => section.moduleId).join("|")}-${events.map((event) => `${event.type}:${event.progress}`).join("|")}`).toString(36)}`;
 
   return {
     seed,
@@ -787,7 +798,7 @@ export const generateMarbleTrack = (
     events,
     checkpoints,
     risk: config.risk,
-    trackWidth: config.trackWidth,
+    trackWidth,
     mapScale: config.mapScale,
     lengthRating: config.lengthRating,
   };
@@ -958,12 +969,15 @@ const createTrackMotionProfile = (track: MarbleTrack): TrackMotionProfile => {
   const sampleCount = Math.max(240, track.sections.length * 10);
   const progress = Array.from({ length: sampleCount }, (_, index) => index / (sampleCount - 1));
   const normalizedTime = [0];
+  const revisedGeometry = track.seed.startsWith(MARBLE_GEOMETRY_V3_PREFIX);
+  const curveBraking = revisedGeometry ? 0.14 + track.risk * 0.055 : 0.3;
+  const obstacleSpeed = revisedGeometry ? 0.96 - track.risk * 0.06 : 0.78;
   let accumulatedTime = 0;
   for (let index = 1; index < progress.length; index += 1) {
     const currentProgress = (progress[index - 1] + progress[index]) / 2;
     const section = sectionAtProgress(track, currentProgress);
     const uphillDrag = clamp(1 - section.grade * 5.2, 0.68, 1.28);
-    const curveDrag = clamp(1 - Math.abs(section.turn) * 0.3 / Math.max(0.42, section.surfaceGrip), 0.7, 1.05);
+    const curveDrag = clamp(1 - Math.abs(section.turn) * curveBraking / Math.max(0.42, section.surfaceGrip), 0.7, 1.05);
     const sectionLocal = clamp(
       (currentProgress - section.startProgress) / Math.max(0.0001, section.endProgress - section.startProgress),
       0,
@@ -971,7 +985,7 @@ const createTrackMotionProfile = (track: MarbleTrack): TrackMotionProfile => {
     );
     const bridgeFlow = clamp(1 - Math.cos(sectionLocal * Math.PI) * section.bridgeLift * 0.32, 0.78, 1.22);
     const obstacleDrag = track.obstacles.some((obstacle) => Math.abs(obstacle.progress - currentProgress) < 0.012)
-      ? 0.78
+      ? obstacleSpeed
       : 1;
     const event = track.events.find((item) => item.startsAtMs === undefined && currentProgress >= item.startProgress && currentProgress <= item.endProgress);
     const eventEnvelope = event ? Math.sin(Math.PI * (currentProgress - event.startProgress) / Math.max(0.0001, event.endProgress - event.startProgress)) * event.intensity : 0;

@@ -4,12 +4,14 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import {
   getMarbleMotion,
   getTrackPosition,
+  marbleTrackWidthMeters,
   powerLabels,
   type MarbleTrackEvent,
   type MarbleTrack,
   type PreparedMarbleRace,
   type TrackObstacleType,
   type TrackSectionType,
+  type TrackSurface,
   type TrackZone,
 } from "./marbleRaceEngine";
 import { createMarbleTrackPiece3D } from "./marbleTrackPieceKit";
@@ -41,7 +43,6 @@ interface MarbleSceneState {
   camera: THREE.OrthographicCamera;
   followCamera: THREE.PerspectiveCamera;
   racers: THREE.InstancedMesh;
-  racerCores: THREE.InstancedMesh | null;
   racerRings: THREE.InstancedMesh;
   racerShadows: THREE.InstancedMesh;
   racerGlow: THREE.Points;
@@ -70,18 +71,12 @@ interface MarbleSceneState {
   stagingVector: THREE.Vector3;
   labelVector: THREE.Vector3;
   contentCenter: THREE.Vector3;
-  overviewCameraPosition: THREE.Vector3;
-  overviewCameraTarget: THREE.Vector3;
-  stagingCameraPosition: THREE.Vector3;
-  stagingCameraTarget: THREE.Vector3;
-  cameraTarget: THREE.Vector3;
   followCameraTarget: THREE.Vector3;
   followAnchorPosition: THREE.Vector3;
-  followCameraUp: THREE.Vector3;
+  followFocus: THREE.Vector3;
   followCameraForward: THREE.Vector3;
   racerPositions: THREE.Vector3[];
   activeFollowRacerId: string | null;
-  readyZoom: number;
   contentWidth: number;
   contentDepth: number;
   projectedContentWidth: number;
@@ -126,9 +121,14 @@ const WORLD_DEPTH = 21;
 const BOARD_WIDTH = 30;
 const BOARD_DEPTH = 22.5;
 const GOLD = 0xd49a38;
-const FLOOR = 0x02070a;
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
+const FOLLOW_CAMERA_FOV: Record<MarbleFollowCameraStyle, number> = {
+  chase: 60,
+  onboard: 68,
+  trackside: 58,
+  aerial: 53,
+};
 const CAMERA_CLEARANCE_POSES = [
   { back: 1.8, side: 0, height: 3.2 },
   { back: 1.8, side: -1.8, height: 3.2 },
@@ -146,8 +146,6 @@ const hashText = (value: string) => {
   }
   return hash >>> 0;
 };
-
-const trackWidthToWorld = (track: MarbleTrack) => track.trackWidth / 33;
 
 const trackWorldWidth = (track: MarbleTrack) => WORLD_WIDTH * track.mapScale;
 const trackWorldDepth = (track: MarbleTrack) => WORLD_DEPTH * track.mapScale;
@@ -215,31 +213,28 @@ const findOverheadTrackY = (
   return cameraPathCeiling(samples, referenceY, x, z, radius);
 };
 
-const metalMaterial = (color: THREE.ColorRepresentation, roughness = 0.3) => new THREE.MeshStandardMaterial({
+const metalMaterial = (color: THREE.ColorRepresentation, roughness = 0.55) => new THREE.MeshStandardMaterial({
   color,
-  metalness: 0.72,
-  roughness,
+  metalness: 0.56,
+  roughness: Math.max(0.44, roughness),
 });
 
 const glowMaterial = (color: THREE.ColorRepresentation, intensity = 1.2) => new THREE.MeshStandardMaterial({
   color,
   emissive: color,
-  emissiveIntensity: intensity,
-  metalness: 0.45,
-  roughness: 0.24,
+  emissiveIntensity: intensity * 0.48,
+  metalness: 0.27,
+  roughness: 0.52,
 });
 
 const glassMaterial = (color: THREE.ColorRepresentation) => new THREE.MeshPhysicalMaterial({
   color,
   emissive: color,
-  emissiveIntensity: 0.28,
+  emissiveIntensity: 0.08,
   metalness: 0.05,
-  roughness: 0.08,
+  roughness: 0.34,
   transparent: true,
-  opacity: 0.72,
-  transmission: 0.18,
-  clearcoat: 1,
-  clearcoatRoughness: 0.08,
+  opacity: 0.6,
 });
 
 const createMarbleGlowTexture = () => {
@@ -331,38 +326,69 @@ const createTrackSamples = (track: MarbleTrack, participantCount: number) => {
   return Array.from({ length: count }, (_, index) => worldPointAt(track, index / (count - 1)));
 };
 
-const createBrushedMetalTexture = () => {
+const createGrainTexture = (concrete: boolean) => {
   const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 256;
+  const size = 128;
+  canvas.width = size;
+  canvas.height = size;
   const context = canvas.getContext("2d");
-  if (!context) return new THREE.CanvasTexture(canvas);
-  context.fillStyle = "#273236";
-  context.fillRect(0, 0, 256, 256);
-  for (let y = 0; y < 256; y += 2) {
-    const shade = 28 + ((y * 37) % 34);
-    context.strokeStyle = `rgba(${shade},${shade + 8},${shade + 10},${0.16 + (y % 7) * 0.012})`;
-    context.beginPath();
-    context.moveTo(0, y + ((y * 13) % 3));
-    context.lineTo(256, y);
-    context.stroke();
-  }
-  for (let index = 0; index < 38; index += 1) {
-    const x = (index * 73) % 256;
-    const y = (index * 41) % 256;
-    context.strokeStyle = index % 3 === 0 ? "rgba(230,240,240,.18)" : "rgba(3,8,9,.28)";
-    context.lineWidth = index % 4 === 0 ? 2 : 1;
-    context.beginPath();
-    context.moveTo(x, y);
-    context.lineTo(Math.min(256, x + 18 + (index % 5) * 7), y + (index % 3) - 1);
-    context.stroke();
+  if (context) {
+    const pixels = context.createImageData(size, size);
+    let grain = 2617;
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 0; x < size; x += 1) {
+        grain = (Math.imul(grain, 1664525) + 1013904223) >>> 0;
+        const noise = (grain >>> 24) / 255 - 0.5;
+        const u = x / size * Math.PI * 2;
+        const v = y / size * Math.PI * 2;
+        const wear = concrete
+          ? 10 * Math.sin(u * 3 + v * 2 + Math.sin(v * 2) * 2) * Math.cos(v * 5 - u * 2)
+            + 6 * Math.sin(u - v * 2 + Math.cos(u + v))
+          : 9 * Math.sin(u * 5 + Math.sin(v * 2)) + 3 * Math.cos(v * 12);
+        const shade = 205 + wear + noise * (concrete ? 49 : 35);
+        const index = (y * size + x) * 4;
+        pixels.data[index] = shade;
+        pixels.data[index + 1] = shade;
+        pixels.data[index + 2] = shade;
+        pixels.data[index + 3] = 255;
+      }
+    }
+    context.putImageData(pixels, 0, 0);
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(1.4, 28);
-  texture.anisotropy = 4;
+  texture.anisotropy = 8;
+  return texture;
+};
+
+const createMarbleSurfaceTexture = () => {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 64;
+  const context = canvas.getContext("2d");
+  if (context) {
+    const pixels = context.createImageData(canvas.width, canvas.height);
+    for (let y = 0; y < canvas.height; y += 1) {
+      const latitude = y / (canvas.height - 1) * Math.PI;
+      for (let x = 0; x < canvas.width; x += 1) {
+        const longitude = x / canvas.width * Math.PI * 2;
+        const distortion = Math.sin(latitude) * (Math.sin(longitude + latitude * 2) * 3 + Math.cos(longitude * 3));
+        const bands = Math.sin(latitude * 9 + distortion);
+        const shade = 185 + bands * 15 + Math.pow(Math.max(0, bands), 10) * 54;
+        const index = (y * canvas.width + x) * 4;
+        pixels.data[index] = shade;
+        pixels.data[index + 1] = shade;
+        pixels.data[index + 2] = shade;
+        pixels.data[index + 3] = 255;
+      }
+    }
+    context.putImageData(pixels, 0, 0);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
   return texture;
 };
 
@@ -428,37 +454,45 @@ const addTrackBody = (
   lowDetail: boolean,
 ) => {
   const trackGroup = new THREE.Group();
-  const width = trackWidthToWorld(track);
+  const width = marbleTrackWidthMeters(track);
   scene.add(trackGroup);
 
-  const deckTexture = createBrushedMetalTexture();
-  const deckMaterial = new THREE.MeshStandardMaterial({
-    color: 0x526064,
-    emissive: 0x07191c,
-    emissiveIntensity: 0.32,
-    map: deckTexture,
-    bumpMap: deckTexture,
-    bumpScale: 0.07,
-    metalness: 0.68,
-    roughness: 0.42,
-  });
+  const deckMaterial = metalMaterial(0x353c3e, 0.78);
   const deck = addMesh(trackGroup, createRibbonGeometry(samples, width + 0.58, 0, 0.64), deckMaterial);
   deck.castShadow = true;
   deck.receiveShadow = true;
+  const deckTexture = createGrainTexture(false);
+  deckTexture.repeat.set(1, track.lengthMeters / width);
+  const surfaceColors: Record<TrackSurface, THREE.Color> = {
+    steel: new THREE.Color(0x878785),
+    grip: new THREE.Color(0x8c7962),
+    turbo: new THREE.Color(0x697d78),
+    ice: new THREE.Color(0x9eafb8),
+    mesh: new THREE.Color(0x737a7a),
+  };
   const laneMaterial = new THREE.MeshStandardMaterial({
-    color: 0x34464b,
-    emissive: 0x06262a,
-    emissiveIntensity: 0.48,
-    metalness: 0.62,
-    roughness: 0.36,
+    vertexColors: true,
+    map: deckTexture,
+    bumpMap: deckTexture,
+    bumpScale: 0.034,
+    metalness: 0.12,
+    roughness: 0.88,
   });
-  const lane = addMesh(trackGroup, createRibbonGeometry(samples, width, 0.07, 0.1), laneMaterial);
+  const laneGeometry = createRibbonGeometry(samples, width, 0.07, 0.1);
+  const laneColors: number[] = [];
+  let sectionIndex = 0;
+  samples.forEach((_, index) => {
+    const progress = index / (samples.length - 1);
+    while (sectionIndex < track.sections.length - 1 && track.sections[sectionIndex].endProgress < progress) sectionIndex += 1;
+    const { r, g, b } = surfaceColors[track.sections[sectionIndex].surface];
+    laneColors.push(r, g, b, r, g, b, r, g, b, r, g, b);
+  });
+  laneGeometry.setAttribute("color", new THREE.Float32BufferAttribute(laneColors, 3));
+  const lane = addMesh(trackGroup, laneGeometry, laneMaterial);
   lane.receiveShadow = true;
 
-  const centerCurve = new THREE.CatmullRomCurve3(samples.map((sample) => sample.position.clone().add(new THREE.Vector3(0, 0.105, 0))));
-  const centerLine = addMesh(trackGroup, new THREE.TubeGeometry(centerCurve, samples.length, 0.03, lowDetail ? 3 : 5, false), glowMaterial(0x00cfd5, 1.15));
-  centerLine.castShadow = false;
-
+  const guardrail = metalMaterial(0x969b97, 0.62);
+  const lowerRail = metalMaterial(0x555b59, 0.68);
   [-1, 1].forEach((side) => {
     const outerRailPoints = samples.map((sample) => sample.position.clone()
       .addScaledVector(sample.normal, side * (width / 2 + 0.24))
@@ -468,33 +502,18 @@ const addTrackBody = (
       .addScaledVector(sample.up, 0.19));
     const outerRailCurve = new THREE.CatmullRomCurve3(outerRailPoints);
     const innerRailCurve = new THREE.CatmullRomCurve3(innerRailPoints);
-    addMesh(trackGroup, new THREE.TubeGeometry(outerRailCurve, samples.length, 0.135, lowDetail ? 5 : 7, false), metalMaterial(0x080b0c, 0.22));
-    const outerAccent = addMesh(
-      trackGroup,
-      new THREE.TubeGeometry(outerRailCurve, samples.length, 0.055, lowDetail ? 4 : 6, false),
-      glowMaterial(0xe5a13a, 1.02),
-    );
-    addMesh(trackGroup, new THREE.TubeGeometry(innerRailCurve, samples.length, 0.09, lowDetail ? 4 : 6, false), metalMaterial(0x10181a, 0.24));
-    const innerAccent = addMesh(
-      trackGroup,
-      new THREE.TubeGeometry(innerRailCurve, samples.length, 0.034, lowDetail ? 3 : 5, false),
-      glowMaterial(side < 0 ? 0x0bdce1 : 0xf0a72e, 1.28),
-    );
-    outerAccent.castShadow = false;
-    innerAccent.castShadow = false;
+    addMesh(trackGroup, new THREE.TubeGeometry(outerRailCurve, samples.length, 0.095, lowDetail ? 5 : 7, false), guardrail);
+    addMesh(trackGroup, new THREE.TubeGeometry(innerRailCurve, samples.length, 0.058, lowDetail ? 4 : 6, false), lowerRail);
   });
 
   const seamSamples = samples.filter((_, index) => index > 3 && index < samples.length - 4 && index % 9 === 4);
   const seamGeometry = new THREE.BoxGeometry(width * 0.94, 0.032, 0.075);
   const seams = new THREE.InstancedMesh(seamGeometry, metalMaterial(0x070c0e, 0.48), seamSamples.length);
   seams.name = "SM_TrackModuleSeams";
-  const signalColors = [0x09e0df, 0xf6bd35, 0xe95b45, 0xd97cff] as const;
   const signalSamples = samples.filter((_, index) => index > 9 && index < samples.length - 9 && index % 16 === 8);
-  const signalGeometry = createTrackArrowGeometry();
-  const signalGroups = signalColors.map((color, colorIndex) => ({
-    color,
-    samples: signalSamples.filter((_, index) => index % signalColors.length === colorIndex),
-  }));
+  const signalPaint = new THREE.MeshStandardMaterial({ color: 0xd9d4bd, roughness: 0.9 });
+  const signals = new THREE.InstancedMesh(createTrackArrowGeometry(), signalPaint, signalSamples.length);
+  signals.name = "SM_TrackDirectionArrows";
   const matrix = new THREE.Matrix4();
   const quaternion = new THREE.Quaternion();
   const signalScale = new THREE.Vector3(width * 0.54, 1, width * 0.54);
@@ -509,29 +528,17 @@ const addTrackBody = (
   });
   seams.receiveShadow = true;
   trackGroup.add(seams);
-  signalGroups.forEach(({ color, samples: colorSamples }, groupIndex) => {
-    const material = new THREE.MeshBasicMaterial({
-      color,
-      transparent: true,
-      opacity: 0.9,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-    });
-    const signals = new THREE.InstancedMesh(signalGeometry, material, colorSamples.length);
-    signals.name = `FX_TrackSignals_${groupIndex}`;
-    colorSamples.forEach((sample, index) => {
-      trackFrameQuaternion(sample.up, sample.tangent, quaternion);
-      matrix.compose(sample.position.clone().addScaledVector(sample.up, 0.145), quaternion, signalScale);
-      signals.setMatrixAt(index, matrix);
-    });
-    signals.renderOrder = 4;
-    trackGroup.add(signals);
+  signalSamples.forEach((sample, index) => {
+    trackFrameQuaternion(sample.up, sample.tangent, quaternion);
+    matrix.compose(sample.position.clone().addScaledVector(sample.up, 0.119), quaternion, signalScale);
+    signals.setMatrixAt(index, matrix);
   });
+  signals.receiveShadow = true;
+  trackGroup.add(signals);
 
   const tieSamples = samples.filter((_, index) => index % 5 === 0);
   const tieGeometry = new THREE.BoxGeometry(width + 0.72, 0.12, 0.2);
-  const ties = new THREE.InstancedMesh(tieGeometry, metalMaterial(0x342c22, 0.34), tieSamples.length);
+  const ties = new THREE.InstancedMesh(tieGeometry, metalMaterial(0x4b4e48, 0.75), tieSamples.length);
   tieSamples.forEach((sample, index) => {
     trackFrameQuaternion(sample.up, sample.tangent, quaternion);
     matrix.compose(sample.position.clone().addScaledVector(sample.up, 0.095), quaternion, new THREE.Vector3(1, 1, 1));
@@ -542,7 +549,7 @@ const addTrackBody = (
   trackGroup.add(ties);
 
   const boltGeometry = new THREE.CylinderGeometry(0.065, 0.065, 0.08, 7);
-  const bolts = new THREE.InstancedMesh(boltGeometry, metalMaterial(0xe3ad47, 0.16), tieSamples.length * 2);
+  const bolts = new THREE.InstancedMesh(boltGeometry, metalMaterial(0xa39a83, 0.56), tieSamples.length * 2);
   tieSamples.forEach((sample, index) => {
     [-1, 1].forEach((side, sideIndex) => {
       const position = sample.position.clone()
@@ -558,7 +565,7 @@ const addTrackBody = (
 
   const wallSamples = samples.filter((_, index) => index % 7 === 0);
   const wallGeometry = new THREE.BoxGeometry(0.34, 0.34, 0.42);
-  const walls = new THREE.InstancedMesh(wallGeometry, metalMaterial(0x252b2d, 0.22), wallSamples.length * 2);
+  const walls = new THREE.InstancedMesh(wallGeometry, metalMaterial(0x494d48, 0.68), wallSamples.length * 2);
   wallSamples.forEach((sample, index) => {
     trackFrameQuaternion(sample.up, sample.tangent, quaternion);
     [-1, 1].forEach((side, sideIndex) => {
@@ -574,19 +581,43 @@ const addTrackBody = (
   trackGroup.add(walls);
 
   const supportSamples = samples.filter((_, index) => index % 22 === 8);
-  const supports = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.14, 0.23, 1, 8), metalMaterial(0x75501f, 0.28), supportSamples.length * 2);
+  const supportSteel = metalMaterial(0x5b5e56, 0.72);
+  const supports = new THREE.InstancedMesh(new THREE.BoxGeometry(0.26, 1, 0.29), supportSteel, supportSamples.length * 2);
+  const supportScale = new THREE.Vector3(1, 1, 1);
+  const upright = new THREE.Quaternion();
   supportSamples.forEach((sample, index) => {
     const supportHeight = Math.max(0.5, sample.position.y + 0.78);
     [-1, 1].forEach((side, sideIndex) => {
       const position = sample.position.clone().addScaledVector(sample.normal, side * width * 0.36);
       position.y = -0.84 + supportHeight / 2;
-      matrix.compose(position, new THREE.Quaternion(), new THREE.Vector3(1, supportHeight, 1));
+      supportScale.y = supportHeight;
+      matrix.compose(position, upright, supportScale);
       supports.setMatrixAt(index * 2 + sideIndex, matrix);
     });
   });
   supports.castShadow = true;
   supports.receiveShadow = true;
   trackGroup.add(supports);
+
+  const bracedSamples = supportSamples.filter((sample) => sample.position.y > 1.8);
+  const braces = new THREE.InstancedMesh(new THREE.BoxGeometry(0.13, 1, 0.18), supportSteel, bracedSamples.length * 2);
+  const braceDirection = new THREE.Vector3();
+  bracedSamples.forEach((sample, index) => {
+    const span = width * 0.72;
+    const rise = Math.min(4.2, sample.position.y);
+    const midpoint = sample.position.clone();
+    midpoint.y -= 0.58 + rise / 2;
+    [-1, 1].forEach((side, sideIndex) => {
+      braceDirection.copy(sample.normal).multiplyScalar(side * span).addScaledVector(Y_AXIS, rise);
+      supportScale.y = braceDirection.length();
+      quaternion.setFromUnitVectors(Y_AXIS, braceDirection.normalize());
+      matrix.compose(midpoint, quaternion, supportScale);
+      braces.setMatrixAt(index * 2 + sideIndex, matrix);
+    });
+  });
+  braces.castShadow = true;
+  braces.receiveShadow = true;
+  trackGroup.add(braces);
 };
 
 const orientGroupOnTrack = (group: THREE.Group, track: MarbleTrack, progress: number) => {
@@ -678,7 +709,7 @@ const addZoneFeature = (
   const group = new THREE.Group();
   orientGroupOnTrack(group, track, zone.centerProgress);
   scene.add(group);
-  const width = trackWidthToWorld(track);
+  const width = marbleTrackWidthMeters(track);
   addPlatform(group, zone, width);
   const localFloorY = -group.position.y - 0.835;
   const floorGlow = addMesh(
@@ -793,7 +824,7 @@ const addZoneFeature = (
 };
 
 const addSectionArchitecture = (scene: THREE.Scene, track: MarbleTrack) => {
-  const width = trackWidthToWorld(track);
+  const width = marbleTrackWidthMeters(track);
   const featuredPieceTypes = new Set<TrackSectionType>();
   track.sections.forEach((section, index) => {
     const progress = (section.startProgress + section.endProgress) / 2;
@@ -803,38 +834,40 @@ const addSectionArchitecture = (scene: THREE.Scene, track: MarbleTrack) => {
     addMesh(
       connector,
       new THREE.BoxGeometry(width * 0.98, 0.085, 0.16),
-      metalMaterial(index % 4 === 0 ? GOLD : 0x536064, 0.18),
+      metalMaterial(index % 4 === 0 ? 0x77766d : 0x515958, 0.67),
       [0, 0.14, 0],
     );
     [-1, 1].forEach((side) => addMesh(
       connector,
       new THREE.CylinderGeometry(0.055, 0.055, 0.075, 7),
-      metalMaterial(0xefbd58, 0.14),
+      metalMaterial(0x9b9586, 0.54),
       [side * width * 0.39, 0.2, 0],
     ));
     const group = new THREE.Group();
     orientGroupOnTrack(group, track, progress);
     scene.add(group);
-    const surfaceColor = section.surface === "turbo"
-      ? 0x09e0df
-      : section.surface === "ice"
-        ? 0x8fe9ff
-        : section.surface === "grip"
-          ? 0xd49a38
-          : 0x718086;
+    const hazardous = section.surface === "ice" || section.type === "split"
+      || section.grade < -0.115 || Math.abs(section.turn) > 0.21;
     addMesh(
       group,
       new THREE.BoxGeometry(width * 0.86, 0.055, index % 4 === 0 ? 0.23 : 0.12),
-      section.surface === "turbo" || section.surface === "ice"
-        ? glowMaterial(surfaceColor, section.surface === "turbo" ? 1.05 : 0.58)
-        : metalMaterial(surfaceColor, 0.2),
+      metalMaterial(hazardous ? 0x9c6d48 : 0x676c66, 0.8),
       [0, 0.13, 0],
     );
+    if (hazardous) {
+      const safetyPaint = new THREE.MeshStandardMaterial({ color: 0xe4a05b, roughness: 0.85 });
+      const stripe = new THREE.BoxGeometry(width * 0.23, 0.028, 0.095);
+      for (const side of [-1, 1]) {
+        for (const offset of [-0.27, 0.27]) {
+          addMesh(group, stripe, safetyPaint, [side * width * 0.37, 0.13, offset], [0, side * 0.45, 0]);
+        }
+      }
+    }
     [-1, 1].forEach((side) => {
       addMesh(
         group,
         new THREE.BoxGeometry(0.075, 0.25, 0.42),
-        metalMaterial(index % 3 === 0 ? GOLD : 0x2e383b, 0.2),
+        metalMaterial(hazardous ? 0xa17647 : 0x4e5655, 0.65),
         [side * width * 0.48, -0.02, 0],
         [0, 0, side * section.bank * 0.32],
       );
@@ -843,7 +876,7 @@ const addSectionArchitecture = (scene: THREE.Scene, track: MarbleTrack) => {
       [-1, 1].forEach((side) => addMesh(
         group,
         new THREE.BoxGeometry(0.08, section.bridgeLift > 0.08 ? 0.9 : 0.62, 0.08),
-        metalMaterial(0x7b5421, 0.3),
+        metalMaterial(0x555850, 0.65),
         [side * width * 0.42, section.bridgeLift > 0.08 ? -0.48 : -0.34, 0],
         [0, 0, side * 0.34],
       ));
@@ -959,7 +992,7 @@ const addTrackEventFeature = (
   group.visible = false;
   orientGroupOnTrack(group, track, event.progress);
   scene.add(group);
-  const width = trackWidthToWorld(track) * 1.25;
+  const width = marbleTrackWidthMeters(track) * 1.25;
   const eventMaterial = glowMaterial(event.color, 1.2 + event.intensity * 0.35);
   const label = createLabelSprite(event.title.toUpperCase(), event.color, true, true);
   label.userData.trackLabel = true;
@@ -1006,7 +1039,7 @@ const addTrackEventFeature = (
 
 const addStartFinishAndBay = (scene: THREE.Scene, race: PreparedMarbleRace) => {
   const track = race.track;
-  const width = trackWidthToWorld(track);
+  const width = marbleTrackWidthMeters(track);
   const start = worldPointAt(track, 0);
   const finish = worldPointAt(track, 1);
   const count = race.racers.length;
@@ -1066,14 +1099,22 @@ const addFactoryBoard = (scene: THREE.Scene, mapScale: number) => {
   board.name = "GRP_FactoryBoard";
   board.scale.set(mapScale, 1, mapScale);
   scene.add(board);
-  const structuralSteel = metalMaterial(0x11191c, 0.34);
-  const panelSteel = new THREE.MeshStandardMaterial({ color: 0x17222b, roughness: 0.9, metalness: 0.08 });
-  const copper = metalMaterial(0xb66f27, 0.2);
+  const structuralSteel = metalMaterial(0x383d3b, 0.68);
+  const concreteTexture = createGrainTexture(true);
+  concreteTexture.repeat.set(3, 3);
+  const concreteTile = new THREE.MeshStandardMaterial({
+    color: 0x62655f,
+    map: concreteTexture,
+    bumpMap: concreteTexture,
+    bumpScale: 0.09,
+    roughness: 0.97,
+  });
+  const copper = metalMaterial(0x817362, 0.7);
 
   const outerFloor = addMesh(
     board,
     new THREE.PlaneGeometry(44, 35),
-    new THREE.MeshStandardMaterial({ color: FLOOR, roughness: 0.94, metalness: 0.04 }),
+    new THREE.MeshStandardMaterial({ color: 0x2f3330, roughness: 1 }),
     [0, -1.7, 0],
     [-Math.PI / 2, 0, 0],
   );
@@ -1092,7 +1133,7 @@ const addFactoryBoard = (scene: THREE.Scene, mapScale: number) => {
   const panelDepth = BOARD_DEPTH / panelRows - 0.18;
   const panels = new THREE.InstancedMesh(
     new THREE.BoxGeometry(panelWidth, 0.055, panelDepth),
-    panelSteel,
+    concreteTile,
     panelColumns * panelRows,
   );
   panels.name = "SM_FactoryDeckPanels";
@@ -1112,23 +1153,22 @@ const addFactoryBoard = (scene: THREE.Scene, mapScale: number) => {
   panels.receiveShadow = true;
   board.add(panels);
 
-  const amberEdge = glowMaterial(0xf2a62b, 1.25);
-  const cyanEdge = glowMaterial(0x0ad7dd, 1.1);
+  const frameEdge = metalMaterial(0x66685b, 0.66);
   [-1, 1].forEach((side) => {
-    const amber = addMesh(
+    const longEdge = addMesh(
       board,
       new THREE.BoxGeometry(BOARD_WIDTH - 0.8, 0.1, 0.12),
-      amberEdge,
+      frameEdge,
       [0, -0.78, side * (BOARD_DEPTH / 2 - 0.18)],
     );
-    amber.castShadow = false;
-    const cyan = addMesh(
+    longEdge.castShadow = false;
+    const shortEdge = addMesh(
       board,
       new THREE.BoxGeometry(0.12, 0.1, BOARD_DEPTH - 0.8),
-      cyanEdge,
+      frameEdge,
       [side * (BOARD_WIDTH / 2 - 0.18), -0.78, 0],
     );
-    cyan.castShadow = false;
+    shortEdge.castShadow = false;
   });
 
   const rivetPositions: THREE.Vector3[] = [];
@@ -1167,25 +1207,15 @@ const addFactoryBoard = (scene: THREE.Scene, mapScale: number) => {
     });
   });
 
-  const grid = new THREE.GridHelper(BOARD_WIDTH - 0.7, 30, 0x22535b, 0x101f22);
-  grid.scale.z = (BOARD_DEPTH - 0.7) / (BOARD_WIDTH - 0.7);
-  grid.position.y = -0.838;
-  const gridMaterials = Array.isArray(grid.material) ? grid.material : [grid.material];
-  gridMaterials.forEach((material) => {
-    material.transparent = true;
-    material.opacity = 0.25;
-  });
-  board.add(grid);
 };
 
-const addEnvironment = (scene: THREE.Scene, difficulty: MarbleTrack["difficulty"], mapScale: number) => {
-  scene.background = new THREE.Color(0x0b1520);
-  scene.fog = new THREE.FogExp2(0x0b1520, 0.007 / Math.sqrt(mapScale));
+const addEnvironment = (scene: THREE.Scene, mapScale: number) => {
+  scene.background = new THREE.Color(0x262b2a);
+  scene.fog = new THREE.FogExp2(0x262b2a, 0.005 / Math.sqrt(mapScale));
   addFactoryBoard(scene, mapScale);
 
-  scene.add(new THREE.AmbientLight(0xb9d9e3, difficulty === "hard" ? 0.55 : 0.6));
-  scene.add(new THREE.HemisphereLight(0xa6d5e8, 0x22303a, 1.1));
-  const key = new THREE.DirectionalLight(0xffd39a, 2.5);
+  scene.add(new THREE.HemisphereLight(0xdbe1e3, 0x61564c, 1.05));
+  const key = new THREE.DirectionalLight(0xffe6c5, 2.45);
   key.position.set(-8, 18, 10);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
@@ -1195,55 +1225,9 @@ const addEnvironment = (scene: THREE.Scene, difficulty: MarbleTrack["difficulty"
   key.shadow.camera.bottom = -14 * mapScale;
   key.shadow.bias = -0.0004;
   scene.add(key);
-  const fill = new THREE.DirectionalLight(0x6feeff, 0.9);
+  const fill = new THREE.DirectionalLight(0xbfccd4, 0.56);
   fill.position.set(10, 10, -12);
   scene.add(fill);
-  const cyan = new THREE.PointLight(0x00e8f0, 45, 30, 1.7);
-  cyan.position.set(8, 7, -5);
-  scene.add(cyan);
-  const gold = new THREE.PointLight(0xffa928, 40, 28, 1.7);
-  gold.position.set(-9, 6, 5);
-  scene.add(gold);
-};
-
-const addAtmosphere = (
-  scene: THREE.Scene,
-  track: MarbleTrack,
-  animatedParts: AnimatedPart[],
-) => {
-  const seed = hashText(track.signature);
-  const positions: number[] = [];
-  const colors: number[] = [];
-  const cyan = new THREE.Color(0x32f3f0);
-  const gold = new THREE.Color(0xf6bd35);
-  const count = track.difficulty === "hard" ? 82 : track.difficulty === "medium" ? 68 : 50;
-  for (let index = 0; index < count; index += 1) {
-    const first = ((seed + index * 1543) % 1000) / 1000;
-    const second = ((seed * 3 + index * 859) % 1000) / 1000;
-    const third = ((seed * 7 + index * 433) % 1000) / 1000;
-    positions.push((first - 0.5) * 29, 0.2 + third * 4.8, (second - 0.5) * 22);
-    const color = index % 3 === 0 ? gold : cyan;
-    colors.push(color.r, color.g, color.b);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-  const particles = new THREE.Points(geometry, new THREE.PointsMaterial({
-    size: 0.065,
-    vertexColors: true,
-    transparent: true,
-    opacity: 0.48,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  }));
-  scene.add(particles);
-  animatedParts.push({
-    object: particles,
-    update: (object, time) => {
-      object.rotation.y = Math.sin(time * 0.07) * 0.08;
-      object.position.y = Math.sin(time * 0.23) * 0.08;
-    },
-  });
 };
 
 const staticPaletteBucket = (material: THREE.Material) => {
@@ -1371,26 +1355,25 @@ const batchStaticMeshes = (
 const buildScene = (renderer: THREE.WebGLRenderer, race: PreparedMarbleRace, key: string): MarbleSceneState => {
   const scene = new THREE.Scene();
   scene.environment = getReflectionEnvironment(renderer);
-  scene.environmentIntensity = 0.85;
+  scene.environmentIntensity = 0.58;
   scene.name = "SC_MarbleRace";
   try {
   const camera = new THREE.OrthographicCamera(-16, 16, 11, -11, 0.1, 90);
   camera.name = "CAM_MarbleRace";
   const followCamera = new THREE.PerspectiveCamera(64, 1, 0.12, 250);
   followCamera.name = "CAM_MarblePOV";
-  addEnvironment(scene, race.track.difficulty, race.track.mapScale);
+  addEnvironment(scene, race.track.mapScale);
   const animatedParts: AnimatedPart[] = [];
   const glowMaterials: THREE.MeshStandardMaterial[] = [];
   const count = race.racers.length;
   const animateDecorations = count <= 96;
-  addAtmosphere(scene, race.track, animatedParts);
   const samples = createTrackSamples(race.track, count);
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   const trackBounds = new THREE.Box3().setFromPoints(samples.map((sample) => sample.position));
   const bayColumns = Math.max(2, Math.ceil(Math.sqrt(count * 1.15)));
   const baySpacing = count > 150 ? 0.17 : count > 90 ? 0.2 : count > 48 ? 0.24 : count > 20 ? 0.3 : 0.42;
   const bayRows = Math.ceil(count / bayColumns);
-  const bayWidth = Math.max(trackWidthToWorld(race.track) * 1.45, bayColumns * baySpacing + 0.65);
+  const bayWidth = Math.max(marbleTrackWidthMeters(race.track) * 1.45, bayColumns * baySpacing + 0.65);
   const bayDepth = bayRows * baySpacing + 0.75;
   const bayStart = samples[0];
   [-1, 1].forEach((side) => {
@@ -1406,7 +1389,7 @@ const buildScene = (renderer: THREE.WebGLRenderer, race: PreparedMarbleRace, key
   const contentCenter = trackBounds.getCenter(new THREE.Vector3());
   const contentSize = trackBounds.getSize(new THREE.Vector3());
   const cameraDepthDirection = bayStart.position.z < contentCenter.z ? -1 : 1;
-  const cameraSide = hashText(race.track.signature) % 2 === 0 ? 1 : -1;
+  const cameraSide = hashText(race.track.seed) % 2 === 0 ? 1 : -1;
   const overviewHeight = 19 + race.track.mapScale * 4.2 + Math.max(0, contentSize.y * 0.82);
   const overviewCameraTarget = new THREE.Vector3(contentCenter.x, Math.max(0.2, contentCenter.y * 0.42), contentCenter.z);
   const overviewCameraPosition = new THREE.Vector3(
@@ -1419,20 +1402,10 @@ const buildScene = (renderer: THREE.WebGLRenderer, race: PreparedMarbleRace, key
   const overlayClearance = Math.min(2.35, contentSize.x * 0.085);
   overviewCameraPosition.addScaledVector(cameraRight, overlayClearance);
   overviewCameraTarget.addScaledVector(cameraRight, overlayClearance);
-  const bayCameraPosition = new THREE.Vector3(
-    bayStart.position.x + 5.5 * race.track.mapScale * cameraSide,
-    overviewHeight - 0.5,
-    bayStart.position.z + 8.5 * race.track.mapScale * cameraDepthDirection,
-  ).addScaledVector(cameraRight, overlayClearance);
-  const bayCameraTarget = bayStart.position.clone()
-    .addScaledVector(bayStart.up, 0.35)
-    .addScaledVector(cameraRight, overlayClearance);
-  const stagingCameraPosition = overviewCameraPosition.clone().lerp(bayCameraPosition, 0.08);
-  const stagingCameraTarget = overviewCameraTarget.clone().lerp(bayCameraTarget, 0.08);
   const sceneBounds = trackBounds.clone()
     .expandByPoint(new THREE.Vector3(-22 * race.track.mapScale, -2, -17.5 * race.track.mapScale))
     .expandByPoint(new THREE.Vector3(22 * race.track.mapScale, -2, 17.5 * race.track.mapScale));
-  camera.far = Math.max(cameraFarDistance(overviewCameraPosition, sceneBounds), cameraFarDistance(stagingCameraPosition, sceneBounds));
+  camera.far = cameraFarDistance(overviewCameraPosition, sceneBounds);
   camera.updateProjectionMatrix();
   const cameraUp = cameraRight.clone().cross(cameraForward).normalize();
   let projectedMinX = Number.POSITIVE_INFINITY;
@@ -1455,8 +1428,8 @@ const buildScene = (renderer: THREE.WebGLRenderer, race: PreparedMarbleRace, key
   });
   const projectedContentWidth = projectedMaxX - projectedMinX;
   const projectedContentHeight = projectedMaxY - projectedMinY;
-  camera.position.copy(stagingCameraPosition);
-  camera.lookAt(stagingCameraTarget);
+  camera.position.copy(overviewCameraPosition);
+  camera.lookAt(overviewCameraTarget);
   addTrackBody(scene, race.track, samples, count > 96);
   race.track.zones.forEach((zone, zoneIndex) => addZoneFeature(
     scene,
@@ -1491,22 +1464,12 @@ const buildScene = (renderer: THREE.WebGLRenderer, race: PreparedMarbleRace, key
   addStartFinishAndBay(scene, race);
 
   const sphereDetail = count > 150 ? [9, 6] : count > 100 ? [11, 7] : count > 40 ? [16, 10] : [18, 10];
-  const marbleMaterial = count > 72
-    ? new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.18, roughness: 0.22 })
-    : new THREE.MeshPhysicalMaterial({
-      color: 0xffffff,
-      metalness: 0.08,
-      roughness: 0.14,
-      emissive: 0x17242a,
-      emissiveIntensity: 0.35,
-      clearcoat: 1,
-      clearcoatRoughness: 0.025,
-      transmission: 0.14,
-      thickness: 0.42,
-      ior: 1.38,
-      transparent: true,
-      opacity: 0.9,
-    });
+  const marbleMaterial = new THREE.MeshStandardMaterial({
+    map: createMarbleSurfaceTexture(),
+    roughness: 0.41,
+    metalness: 0.04,
+    envMapIntensity: 0.6,
+  });
   const racers = new THREE.InstancedMesh(new THREE.SphereGeometry(1, sphereDetail[0], sphereDetail[1]), marbleMaterial, count);
   racers.name = "SM_MarbleRacers";
   racers.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -1516,29 +1479,6 @@ const buildScene = (renderer: THREE.WebGLRenderer, race: PreparedMarbleRace, key
   race.racers.forEach((racer, index) => racers.setColorAt(index, new THREE.Color(racer.color)));
   if (racers.instanceColor) racers.instanceColor.needsUpdate = true;
   scene.add(racers);
-
-  const racerCores = count <= 72
-    ? new THREE.InstancedMesh(
-      new THREE.SphereGeometry(1, count > 40 ? 8 : 10, count > 40 ? 5 : 7),
-      new THREE.MeshBasicMaterial({
-        color: 0xffffff,
-        transparent: true,
-        opacity: 0.42,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-      }),
-      count,
-    )
-    : null;
-  if (racerCores) {
-    racerCores.name = "FX_MarbleLuminousCores";
-    racerCores.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    race.racers.forEach((racer, index) => racerCores.setColorAt(index, new THREE.Color(racer.accent)));
-    if (racerCores.instanceColor) racerCores.instanceColor.needsUpdate = true;
-    racerCores.renderOrder = 6;
-    racerCores.frustumCulled = false;
-    scene.add(racerCores);
-  }
 
   const racerShadows = new THREE.InstancedMesh(
     new THREE.CircleGeometry(1, 18),
@@ -1563,7 +1503,7 @@ const buildScene = (renderer: THREE.WebGLRenderer, race: PreparedMarbleRace, key
     new THREE.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
-      opacity: count > 100 ? 0.5 : 0.72,
+      opacity: count > 100 ? 0.51 : 0.36,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     }),
@@ -1591,7 +1531,7 @@ const buildScene = (renderer: THREE.WebGLRenderer, race: PreparedMarbleRace, key
     map: createMarbleGlowTexture(),
     vertexColors: true,
     transparent: true,
-    opacity: count > 100 ? 0.82 : 0.64,
+    opacity: count > 100 ? 0.68 : 0.28,
     depthWrite: false,
     alphaTest: 0.015,
     blending: THREE.AdditiveBlending,
@@ -1649,14 +1589,13 @@ const buildScene = (renderer: THREE.WebGLRenderer, race: PreparedMarbleRace, key
   batchStaticMeshes(scene, activeAnimatedParts, activeGlowMaterials, [
     ...weatherFeatures.map(feature => feature.group),
     racers,
-    ...(racerCores ? [racerCores] : []),
     racerRings,
     racerShadows,
     winnerCrowns,
     selectedRing,
     followBeacon,
   ]);
-  const cameraCollider = createCameraTrackCollider(samples, trackWidthToWorld(race.track));
+  const cameraCollider = createCameraTrackCollider(samples, marbleTrackWidthMeters(race.track));
   const cameraSourceObjects: THREE.Mesh[] = [cameraCollider];
   const dynamicCameraObjects = new Set<THREE.Object3D>();
   animatedParts.forEach(({ object }) => object.traverse((child) => dynamicCameraObjects.add(child)));
@@ -1678,7 +1617,6 @@ const buildScene = (renderer: THREE.WebGLRenderer, race: PreparedMarbleRace, key
     camera,
     followCamera,
     racers,
-    racerCores,
     racerRings,
     racerShadows,
     racerGlow,
@@ -1707,18 +1645,12 @@ const buildScene = (renderer: THREE.WebGLRenderer, race: PreparedMarbleRace, key
     stagingVector: new THREE.Vector3(),
     labelVector: new THREE.Vector3(),
     contentCenter,
-    overviewCameraPosition,
-    overviewCameraTarget,
-    stagingCameraPosition,
-    stagingCameraTarget,
-    cameraTarget: new THREE.Vector3(),
     followCameraTarget: new THREE.Vector3(),
     followAnchorPosition: new THREE.Vector3(),
-    followCameraUp: new THREE.Vector3(0, 1, 0),
+    followFocus: new THREE.Vector3(),
     followCameraForward: new THREE.Vector3(0, 0, 1),
     racerPositions: race.racers.map(() => new THREE.Vector3()),
     activeFollowRacerId: null,
-    readyZoom: 1.16,
     contentWidth: contentSize.x,
     contentDepth: contentSize.z,
     projectedContentWidth,
@@ -1876,12 +1808,13 @@ const updateRacers = (
   const launchBlend = phase === "ready" ? 0 : Math.min(1, raceElapsed / 900);
   const smoothLaunch = launchBlend * launchBlend * (3 - 2 * launchBlend);
   const selectedIndex = race.racers.findIndex((racer) => racer.id === race.selected.id);
+  const laneSpread = marbleTrackWidthMeters(race.track) * 0.29;
   const glowPositions = state.racerGlow.geometry.getAttribute("position") as THREE.BufferAttribute;
 
   race.racers.forEach((racer, index) => {
     const marbleState = getMarbleMotion(racer, race.track, raceElapsed);
     const trackPoint = sampleWorldPoint(state.trackSamples, marbleState.progress, state.motionPoint);
-    const laneOffset = racer.lane * trackWidthToWorld(race.track) * 0.29 + marbleState.lateralImpulse * 0.22;
+    const laneOffset = racer.lane * laneSpread + marbleState.lateralImpulse * 0.22;
     const row = Math.floor(index / columns);
     const column = index % columns;
     const radius = baseRadius * marbleState.radiusScale;
@@ -1898,10 +1831,6 @@ const updateRacers = (
     scale.setScalar(radius);
     matrix.compose(stagingPosition, quaternion, scale);
     state.racers.setMatrixAt(index, matrix);
-    if (state.racerCores) {
-      matrix.compose(stagingPosition, quaternion, scale.setScalar(radius * 0.42));
-      state.racerCores.setMatrixAt(index, matrix);
-    }
     const shadowScale = radius * 1.38 * THREE.MathUtils.clamp(1 - marbleState.verticalOffset * 1.8, 0.42, 1);
     quaternion.setFromUnitVectors(Z_AXIS, trackPoint.up);
     const contactPosition = state.labelVector.copy(stagingPosition).addScaledVector(
@@ -1955,7 +1884,6 @@ const updateRacers = (
     if (state.winnerLabel) state.winnerLabel.visible = false;
   }
   state.racers.instanceMatrix.needsUpdate = true;
-  if (state.racerCores) state.racerCores.instanceMatrix.needsUpdate = true;
   state.racerRings.instanceMatrix.needsUpdate = true;
   state.racerShadows.instanceMatrix.needsUpdate = true;
   state.winnerCrowns.instanceMatrix.needsUpdate = true;
@@ -2007,7 +1935,7 @@ export const drawMarbleRace3D = (
     if (elapsedMs < state.lastEffectsAt || effectsIntervalMs === 0 || elapsedMs - state.lastEffectsAt >= effectsIntervalMs) {
       if (!reducedMotion) state.animatedParts.forEach(({ object, update }) => update(object, elapsedSeconds));
       state.glowMaterials.forEach((material, index) => {
-        material.emissiveIntensity = reducedMotion ? 1.12 : 1.05 + Math.sin(elapsedSeconds * 2.25 + index * 0.7) * 0.3;
+        material.emissiveIntensity = reducedMotion ? 0.5 : 0.5 + Math.sin(elapsedSeconds * 2.25 + index * 0.7) * 0.1;
       });
       state.lastEffectsAt = elapsedMs;
     }
@@ -2038,12 +1966,10 @@ export const drawMarbleRace3D = (
       const raceElapsed = Math.max(0, elapsedMs - introMs);
       const motion = getMarbleMotion(followedRacer, race.track, raceElapsed);
       const trackPoint = sampleWorldPoint(state.trackSamples, motion.progress, state.motionPoint);
-      const speedBlend = THREE.MathUtils.clamp(motion.velocity * 8, 0, 1);
-      const lookAheadProgress = offsetCameraProgress(state.cameraPathDistances, motion.progress, 3.2 + speedBlend * 2.1);
+      const lookAheadProgress = offsetCameraProgress(state.cameraPathDistances, motion.progress, 4);
       const lookAheadPoint = sampleWorldPoint(state.trackSamples, lookAheadProgress, state.lookAheadPoint);
-      const baseRadius = race.racers.length > 150 ? 0.085 : race.racers.length > 90 ? 0.105 : race.racers.length > 48 ? 0.13 : race.racers.length > 22 ? 0.16 : 0.22;
-      const followedRadius = baseRadius * motion.radiusScale;
-      const framing = marbleChaseFraming(trackPoint.tangent.dot(lookAheadPoint.tangent), speedBlend, followedRadius);
+      const followedRadius = race.racers.length > 150 ? 0.085 : race.racers.length > 90 ? 0.105 : race.racers.length > 48 ? 0.13 : race.racers.length > 22 ? 0.16 : 0.22;
+      const framing = marbleChaseFraming(trackPoint.tangent.dot(lookAheadPoint.tangent), followedRadius);
       const followDistance = framing.distance;
       const cameraAnchorProgress = offsetCameraProgress(state.cameraPathDistances, motion.progress, -followDistance);
       const cameraAnchorPoint = sampleWorldPoint(state.trackSamples, cameraAnchorProgress, state.cameraAnchorPoint);
@@ -2057,55 +1983,43 @@ export const drawMarbleRace3D = (
         if (state.followCameraForward.lengthSq() < 0.01) state.followCameraForward.copy(Z_AXIS);
         state.followCameraForward.normalize();
       }
-      const rescueBlend = motion.recovering ? Math.sin(motion.recoveryPhase * Math.PI) : 0;
+      // Follow the racing lane even when the ball bounces or leaves the deck.
+      const followFocus = state.followFocus.copy(trackPoint.position)
+        .addScaledVector(trackPoint.normal, followedRacer.lane * marbleTrackWidthMeters(race.track) * 0.29)
+        .addScaledVector(trackPoint.up, followedRadius + 0.17);
       const cameraDistance = followCameraStyle === "onboard"
         ? -followedRadius * 1.2
         : followCameraStyle === "trackside"
-          ? 2.4 + speedBlend * 0.8 + rescueBlend * 1.25
+          ? 2.8
         : followCameraStyle === "aerial"
-          ? 8.6 + speedBlend * 1.6 + rescueBlend * 1.1
+          ? 9.4
           : 0;
       const cameraHeight = followCameraStyle === "onboard"
-        ? followedRadius + 0.32 + rescueBlend * 0.6
+        ? followedRadius + 0.32
         : followCameraStyle === "trackside"
-          ? 3.9 + followedRadius + speedBlend * 0.42 + rescueBlend * 1.65
+          ? 4.3 + followedRadius
         : followCameraStyle === "aerial"
-          ? 7.4 + speedBlend * 1.05 + rescueBlend * 1.35
-          : framing.height + followedRadius + rescueBlend * 1.5;
+          ? 8
+          : framing.height + followedRadius;
       const cameraShoulder = followCameraStyle === "onboard"
         ? 0
         : cameraSide * (
           followCameraStyle === "trackside"
-            ? 5.8 + speedBlend * 0.9 + rescueBlend * 0.42
-            : followCameraStyle === "aerial" ? 1.8 : 0.65 + speedBlend * 0.18
+            ? 6.2
+            : followCameraStyle === "aerial" ? 1.8 : 0.75
         );
       const desiredPosition = state.positionVector.copy(
-        followCameraStyle === "chase" ? cameraAnchorPoint.position : state.racerPositions[followIndex],
+        followCameraStyle === "chase" ? cameraAnchorPoint.position : followFocus,
       )
         .addScaledVector(followCameraStyle === "chase" ? cameraAnchorPoint.up : trackPoint.up, cameraHeight)
         .addScaledVector(state.followCameraForward, -cameraDistance)
         .addScaledVector(cameraAnchorPoint.tangent, -launchRetreat)
         .addScaledVector(followCameraStyle === "chase" ? cameraAnchorPoint.normal : trackPoint.normal, cameraShoulder);
-      const turboTurbulence = followedRacer.power === "boost" && motion.powerActive ? 0.16 : 0;
-      const eventTurbulence = motion.activeTrackEvent === "quake"
-        ? motion.trackEventIntensity * 0.2
-        : motion.activeTrackEvent === "tornado"
-          ? motion.trackEventIntensity * 0.13
-          : 0;
-      if (!state.reducedMotion && turboTurbulence + eventTurbulence > 0) {
-        const turbulence = Math.min(followCameraStyle === "onboard" ? 0.055 : 0.1, turboTurbulence + eventTurbulence);
-        desiredPosition
-          .addScaledVector(trackPoint.normal, Math.sin(elapsedSeconds * 17 + followedRacer.number) * turbulence)
-          .addScaledVector(trackPoint.up, Math.cos(elapsedSeconds * 21 + followedRacer.number) * turbulence * 0.55);
-      }
       const minimumCameraHeight = followCameraStyle === "onboard"
         ? trackPoint.position.y + followedRadius * 2 + 0.32
         : followCameraStyle === "chase"
         ? Math.max(1.5, cameraAnchorPoint.position.y + 1.65)
-        : Math.max(
-          state.racerPositions[followIndex].y + 4.45,
-          4.8 + rescueBlend * 0.8,
-        );
+        : Math.max(followFocus.y + 4.45, 4.8);
       desiredPosition.y = Math.max(desiredPosition.y, minimumCameraHeight);
       let underpassActive = false;
       if (followCameraStyle !== "aerial") {
@@ -2128,13 +2042,13 @@ export const drawMarbleRace3D = (
         }
       }
       canvas.dataset.cameraOcclusionGuard = underpassActive ? "underpass" : "clear";
-      const desiredTarget = state.stagingVector.copy(state.racerPositions[followIndex])
+      const desiredTarget = state.stagingVector.copy(followFocus)
         .lerp(
           lookAheadPoint.position,
-          motion.recovering ? 0.04 : followCameraStyle === "onboard" ? 1 : followCameraStyle === "trackside" ? 0.2 : followCameraStyle === "aerial" ? 0.18 : framing.anticipation,
+          followCameraStyle === "onboard" ? 1 : followCameraStyle === "trackside" ? 0.2 : followCameraStyle === "aerial" ? 0.18 : framing.anticipation,
         )
-        .addScaledVector(trackPoint.up, followCameraStyle === "chase" ? 0.08 : followedRadius * 0.45 + (followCameraStyle === "onboard" ? 0.58 : 0.24) + rescueBlend * 0.32);
-      state.cameraSightOrigin.copy(state.racerPositions[followIndex]).addScaledVector(trackPoint.up, followedRadius + 0.28);
+        .addScaledVector(trackPoint.up, followCameraStyle === "chase" ? 0.08 : followedRadius * 0.45 + (followCameraStyle === "onboard" ? 0.58 : 0.24));
+      state.cameraSightOrigin.copy(followFocus).addScaledVector(trackPoint.up, followedRadius + 0.28);
       if (followCameraStyle !== "aerial") {
         constrainCameraSightline(state.cameraSightOrigin, desiredPosition, state.cameraSolidObjects, state.cameraRaycaster, state.cameraHits);
         // A tight curve may hide a trailing camera. Prefer a clear high shoulder
@@ -2155,22 +2069,16 @@ export const drawMarbleRace3D = (
           }
         }
       }
-      state.followCameraUp.copy(Y_AXIS).lerp(
-        trackPoint.up,
-        motion.recovering ? 0.04 : followCameraStyle === "onboard" ? 0.12 : 0.06,
-      ).normalize();
       const followIdentity = `${followRacerId}:${followCameraStyle}`;
       if (state.activeFollowRacerId !== followIdentity) {
         state.followCamera.position.copy(desiredPosition);
         state.followCameraTarget.copy(desiredTarget);
-        state.followCamera.up.copy(state.followCameraUp);
         state.racerLabels.forEach((label) => { label.visible = false; });
       } else {
         translateMarbleCamera(state.followCamera.position, state.followCameraTarget, state.followAnchorPosition, trackPoint.position);
-        const cameraResponse = marbleCameraResponse(cameraDeltaMs, followCameraStyle === "onboard" ? 55 : motion.recovering ? 95 : 145, state.reducedMotion);
+        const cameraResponse = marbleCameraResponse(cameraDeltaMs, followCameraStyle === "onboard" ? 80 : 145, state.reducedMotion);
         state.followCamera.position.lerp(desiredPosition, cameraResponse);
         state.followCameraTarget.lerp(desiredTarget, Math.min(1, cameraResponse * 1.28));
-        state.followCamera.up.lerp(state.followCameraUp, cameraResponse * 0.7).normalize();
       }
       state.followAnchorPosition.copy(trackPoint.position);
       if (followCameraStyle !== "aerial") {
@@ -2195,24 +2103,18 @@ export const drawMarbleRace3D = (
           canvas.dataset.cameraOcclusionGuard = "obstacle";
         }
       }
-      const desiredFov = followCameraStyle === "onboard"
-        ? 68 + speedBlend * 4 + rescueBlend * 2
-        : followCameraStyle === "trackside"
-          ? 57 + speedBlend * 3 + rescueBlend * 2
-        : followCameraStyle === "aerial"
-          ? 52 + speedBlend * 2 + rescueBlend * 2
-          : framing.fov + rescueBlend * 2;
-      if (Math.abs(state.followCamera.fov - desiredFov) > 0.05) {
-        state.followCamera.fov = THREE.MathUtils.lerp(state.followCamera.fov, desiredFov, marbleCameraResponse(cameraDeltaMs, 180, state.reducedMotion));
+      const desiredFov = FOLLOW_CAMERA_FOV[followCameraStyle];
+      if (state.followCamera.fov !== desiredFov) {
+        state.followCamera.fov = desiredFov;
         state.followCamera.updateProjectionMatrix();
       }
       state.followCamera.lookAt(state.followCameraTarget);
       state.followCamera.updateMatrixWorld(true);
-      const projectedRacer = state.labelVector.copy(state.racerPositions[followIndex]).project(state.followCamera);
+      const projectedRacer = state.labelVector.copy(followFocus).project(state.followCamera);
       // A retracted boom should aim at the marble, not past it into the next
       // bend. Correct only off-screen framing, retaining normal anticipation.
       if (followCameraStyle !== "onboard" && (Math.abs(projectedRacer.x) > 0.65 || Math.abs(projectedRacer.y) > 0.65 || Math.abs(projectedRacer.z) > 1)) {
-        state.followCameraTarget.copy(state.racerPositions[followIndex]);
+        state.followCameraTarget.copy(followFocus);
         state.followCamera.lookAt(state.followCameraTarget);
       }
       state.followCamera.updateMatrixWorld(true);
@@ -2228,7 +2130,7 @@ export const drawMarbleRace3D = (
       state.selectedRing.visible = followCameraStyle !== "onboard";
       state.selectedRing.position.copy(state.racerPositions[followIndex]).addScaledVector(trackPoint.up, -(followedRadius + 0.1));
       state.selectedRing.quaternion.setFromUnitVectors(Z_AXIS, trackPoint.up);
-      state.selectedRing.scale.setScalar(0.82 + speedBlend * 0.12);
+      state.selectedRing.scale.setScalar(0.88);
       state.followBeacon.visible = followCameraStyle !== "onboard";
       state.followBeacon.position.copy(state.racerPositions[followIndex]);
       state.followBeacon.position.y += followedRadius * 0.12;
@@ -2249,13 +2151,6 @@ export const drawMarbleRace3D = (
       const cameraMode = `marble-${followedRacer.participant.id}-${followCameraStyle}`;
       if (canvas.dataset.cameraMode !== cameraMode) canvas.dataset.cameraMode = cameraMode;
     } else {
-      const cameraBlendRaw = phase === "ready" ? 0 : state.reducedMotion || phase === "finished" ? 1 : Math.min(1, elapsedMs / 1400);
-      const cameraBlend = cameraBlendRaw * cameraBlendRaw * (3 - 2 * cameraBlendRaw);
-      state.camera.position.lerpVectors(state.stagingCameraPosition, state.overviewCameraPosition, cameraBlend);
-      state.cameraTarget.lerpVectors(state.stagingCameraTarget, state.overviewCameraTarget, cameraBlend);
-      state.camera.zoom = THREE.MathUtils.lerp(state.readyZoom, 1, cameraBlend);
-      state.camera.lookAt(state.cameraTarget);
-      state.camera.updateProjectionMatrix();
       state.racerRings.visible = true;
       state.racerShadows.visible = true;
       state.racerGlow.visible = true;
