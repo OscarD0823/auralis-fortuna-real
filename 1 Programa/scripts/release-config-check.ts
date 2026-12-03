@@ -184,6 +184,7 @@ for (const marker of [
   assert.ok(installerCreator.includes(marker), `El creador local no aplica la puerta segura: ${marker}.`);
 }
 assert.ok(!installerCreator.includes("$SigningKeyPath.password\""), "No debe conservarse la contraseña de firma en texto plano.");
+assert.ok(installerCreator.includes('$voiceResourcesSource = Join-Path $ProjectRoot "src-tauri\\resources\\tts"'), "La edición portátil debe copiar la voz desde los recursos fuente.");
 assert.ok(installerCreator.indexOf("& npm.cmd ci") < installerCreator.indexOf("signer sign"), "Las dependencias deben estar instaladas antes de probar la firma.");
 assert.ok(updaterUi.includes("navigator.onLine"), "El actualizador debe respetar el estado sin conexión.");
 assert.ok(updaterUi.includes("Comprobación automática aplazada"), "La comprobación automática debe fallar sin interrumpir el arranque.");

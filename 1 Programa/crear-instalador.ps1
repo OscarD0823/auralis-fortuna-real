@@ -552,7 +552,7 @@ try {
     $legacyVersion = (Get-Content -Raw -LiteralPath $LegacyManifestSource | ConvertFrom-Json).version
 
     Write-Step "Verificando la firma del instalador con la clave publica de la aplicacion..."
-    & cargo.exe run --release --locked --manifest-path "src-tauri/Cargo.toml" --example verify_installer -- $destination $signatureDestination $latestPath
+    & cargo.exe run --locked --manifest-path "src-tauri/Cargo.toml" --example verify_installer -- $destination $signatureDestination $latestPath
     if ($LASTEXITCODE -ne 0) {
         throw "La firma o el manifiesto del instalador no superaron la verificacion. No distribuyas estos archivos."
     }
@@ -593,7 +593,7 @@ try {
     Copy-Item -LiteralPath $portableSource -Destination (Join-Path $ProgramOutput "Fortuna-Real-Portable.exe") -Force
     # El ejecutable no contiene el modelo ONNX: la edición portátil también
     # necesita los recursos en la misma ubicación relativa que el instalador.
-    $voiceResourcesSource = Join-Path $ProjectRoot "src-tauri\target\release\resources\tts"
+    $voiceResourcesSource = Join-Path $ProjectRoot "src-tauri\resources\tts"
     $portableResources = Join-Path $ProgramOutput "resources"
     New-Item -ItemType Directory -Force -Path $portableResources | Out-Null
     Copy-Item -LiteralPath $voiceResourcesSource -Destination $portableResources -Recurse -Force
