@@ -195,7 +195,7 @@ assert.ok(!updaterSource.includes("getCurrentWindow().onCloseRequested"), "No in
 assert.equal(tauriConfig.bundle.createUpdaterArtifacts, true);
 assert.equal(tauriConfig.plugins.updater.windows.installMode, "quiet", "La actualización automática no debe abrir la UI de NSIS.");
 assert.equal(tauriConfig.bundle.windows.nsis.installMode, "currentUser", "No ampliar privilegios para actualizar silenciosamente.");
-assert.match(tauriConfig.plugins.updater.endpoints[0], /github\.com\/OscarD0823\/auralis-fortuna-real\/releases\/latest\/download\/latest\.json/u);
+assert.equal(tauriConfig.plugins.updater.endpoints[0], "https://github.com/OscarD0823/auralis-fortuna-real/releases/latest/download/latest-v2.json");
 
 console.log(JSON.stringify({
   checkOnEveryLaunch: true,

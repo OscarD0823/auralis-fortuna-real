@@ -1,0 +1,11 @@
+{
+  "version": "1.1.2",
+  "notes": "# Fortuna Real 1.1.2\n\n## 1.1.1 → 1.1.2 — Animación de inicio reparada\n\nFecha: 2026-10-16. Versión actual del código.\n\nActualización de la misma aplicación. Conserva participantes y resultados.\n\n### Inicio y pantallas pequeñas\n\n- La corona vuelve a encajar en el centro de la ruleta animada.\n- La introducción termina una sola vez aunque la interfaz se actualice durante el arranque.\n- Título y créditos se ajustan a pantallas estrechas y se conserva la opción de saltar la introducción.\n",
+  "pub_date": "2026-10-17T00:32:23Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSQVFPTzluMmRmeVVzem5sMEZkekw2c0dWaVU4VXlQSjR3dmlsWlI4TGpyWjRYUGNoUVM3YmsyN0FkZlJOUnZPaGZwYWJRVTlLeTVQcmI2VnVJRXY1ZlNyT0NSQlMrWVFZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzkyMTk3MTQwCWZpbGU6QXVyYWxpcyBGb3J0dW5hIFJlYWxfMS4xLjJfeDY0LXNldHVwLmV4ZQpRck5hb3N1SWhZTEpQVHdpQStudGZWTG1YNjlrRnZwT09WbW9CU0Nwd1BTdFFxYmhsUy9mRmJmdFZhVjdWVW9mOWZ5UWtGbXo4WVhkQW5XQkxNY3BEQT09Cg==",
+      "url": "https://github.com/OscarD0823/auralis-fortuna-real/releases/download/v1.1.2/Fortuna-Real-1.1.2-Instalador.exe"
+    }
+  }
+}

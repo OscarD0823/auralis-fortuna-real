@@ -23,9 +23,11 @@ $ProgramOutput = Join-Path $DeliveryRoot "1 Programa"
 $InstallerOutput = Join-Path $DeliveryRoot "2 Instaladores"
 $LauncherOutput = Join-Path $DeliveryRoot "3 Ejecutar"
 $LegacyInstallerOutput = Join-Path $ProjectRoot "instaladores"
-$SigningKeyPath = Join-Path $env:USERPROFILE ".tauri\fortuna-real.key"
+$SigningKeyPath = Join-Path $env:USERPROFILE ".tauri\fortuna-real-v2.key"
 $SigningPasswordPath = "$SigningKeyPath.password.dpapi"
 $ReleaseRepository = "OscarD0823/auralis-fortuna-real"
+$UpdateManifestName = "latest-v2.json"
+$LegacyManifestSource = Join-Path $ProjectRoot "src-tauri\windows\legacy-latest.json"
 $BuildCache = if ($CustomDelivery) { Join-Path $DeliveryRoot ".build-cache" } else { Join-Path $ProjectRoot ".fortuna-cache" }
 $DependencyStampPath = Join-Path $BuildCache "package-lock.sha256"
 $ValidationStampPath = Join-Path $BuildCache "validation.sha256"
@@ -97,7 +99,7 @@ function Wait-ForRemoteManifest {
             if ($manifest.version -eq $ExpectedVersion) {
                 return $manifest
             }
-            $lastFailure = "latest.json informa la versión $($manifest.version) en lugar de $ExpectedVersion."
+            $lastFailure = "El manifiesto informa la versión $($manifest.version) en lugar de $ExpectedVersion."
         }
         catch {
             $lastFailure = $_.Exception.Message
@@ -538,12 +540,16 @@ try {
             }
         }
     }
-    $latestPath = Join-Path $InstallerOutput "latest.json"
+    $latestPath = Join-Path $InstallerOutput $UpdateManifestName
     $latestJson = $latestUpdate | ConvertTo-Json -Depth 5
     if (($latestJson | ConvertFrom-Json).notes -isnot [string]) {
         throw "Las notas del manifiesto deben ser texto, sin metadatos de PowerShell."
     }
     Write-Utf8WithoutBom -LiteralPath $latestPath -Value $latestJson
+    # Preserve the last update signed with the original key at its existing URL.
+    $legacyManifestPath = Join-Path $InstallerOutput "latest.json"
+    Copy-Item -LiteralPath $LegacyManifestSource -Destination $legacyManifestPath -Force
+    $legacyVersion = (Get-Content -Raw -LiteralPath $LegacyManifestSource | ConvertFrom-Json).version
 
     Write-Step "Verificando la firma del instalador con la clave publica de la aplicacion..."
     & cargo.exe run --release --locked --manifest-path "src-tauri/Cargo.toml" --example verify_installer -- $destination $signatureDestination $latestPath
@@ -709,6 +715,7 @@ Proyecto: https://github.com/OscarD0823/auralis-fortuna-real
         (Split-Path -Leaf $destination),
         (Split-Path -Leaf $signatureDestination),
         (Split-Path -Leaf $latestPath),
+        (Split-Path -Leaf $legacyManifestPath),
         (Split-Path -Leaf $zipPath),
         (Split-Path -Leaf $starterZipPath),
         (Split-Path -Leaf $driveZipPath),
@@ -771,6 +778,7 @@ Proyecto: https://github.com/OscarD0823/auralis-fortuna-real
             $destination `
             $signatureDestination `
             $latestPath `
+            $legacyManifestPath `
             $zipPath `
             $starterZipPath `
             --repo $ReleaseRepository `
@@ -782,8 +790,10 @@ Proyecto: https://github.com/OscarD0823/auralis-fortuna-real
         }
 
         Write-Step "Verificando el manifiesto remoto..."
-        $remoteManifestUrl = "https://github.com/$ReleaseRepository/releases/latest/download/latest.json"
+        $remoteManifestUrl = "https://github.com/$ReleaseRepository/releases/latest/download/$UpdateManifestName"
         $remoteManifest = Wait-ForRemoteManifest -Uri $remoteManifestUrl -ExpectedVersion $version
+        $legacyManifestUrl = "https://github.com/$ReleaseRepository/releases/latest/download/latest.json"
+        $null = Wait-ForRemoteManifest -Uri $legacyManifestUrl -ExpectedVersion $legacyVersion
     }
 
     Write-Host ""
@@ -795,6 +805,7 @@ Proyecto: https://github.com/OscarD0823/auralis-fortuna-real
     Write-Host "  $destination" -ForegroundColor White
     Write-Host "  $signatureDestination" -ForegroundColor White
     Write-Host "  $latestPath" -ForegroundColor White
+    Write-Host "  $legacyManifestPath" -ForegroundColor White
     Write-Host "  $zipPath" -ForegroundColor White
     Write-Host "  $starterZipPath" -ForegroundColor White
     Write-Host "  $driveZipPath" -ForegroundColor White

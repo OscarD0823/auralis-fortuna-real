@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 
 const readText = (path: string) => readFileSync(path, "utf8").replace(/^\uFEFF/u, "");
 const packageJson = JSON.parse(readText("package.json"));
@@ -19,6 +20,7 @@ const installerSpanish = readText("src-tauri/windows/Spanish.nsh");
 const githubStarter = readText(`${repositoryRoot}/3 Ejecutar/Iniciador GitHub/instalar-desde-github.ps1`);
 const installerUpgradeLauncher = readText(`${repositoryRoot}/3 Ejecutar/INSTALAR O ACTUALIZAR.cmd`);
 const localInstallerDirectory = `${repositoryRoot}/Entrega/2 Instaladores`;
+const windowsUpdateManifest = "latest-v2.json";
 const ttsDirectory = "src-tauri/resources/tts/vits-piper-es_AR-daniela-high";
 
 for (const requiredPath of [
@@ -88,11 +90,19 @@ const updater = tauriConfig.plugins?.updater;
 assert.equal(typeof updater?.pubkey, "string");
 assert.ok(updater.pubkey.length > 80, "Falta la clave pública del actualizador.");
 assert.equal(updater.endpoints?.length, 1, "Debe existir un único endpoint canónico.");
-assert.match(updater.endpoints[0], /^https:\/\/github\.com\//u);
+const updateEndpoint = `https://github.com/OscarD0823/auralis-fortuna-real/releases/latest/download/${windowsUpdateManifest}`;
+assert.equal(updater.endpoints[0], updateEndpoint, "Windows debe usar el canal de la nueva clave.");
+assert.ok(githubStarter.includes(updateEndpoint), "El iniciador debe descargar desde el nuevo canal.");
+const legacyManifestBytes = readFileSync("src-tauri/windows/legacy-latest.json");
+assert.equal(
+  createHash("sha256").update(legacyManifestBytes).digest("hex"),
+  "986ff99819852c0a3739dd2535d21c2d446db031ba363dbe647513edcf93aa92",
+  "El canal anterior debe servir el manifiesto original de la 1.1.2.",
+);
 
 let signedLocalArtifacts = false;
-if (process.env.CI !== "true" && existsSync(`${localInstallerDirectory}/latest.json`)) {
-  const latestManifestPath = `${localInstallerDirectory}/latest.json`;
+const latestManifestPath = `${localInstallerDirectory}/${windowsUpdateManifest}`;
+if (process.env.CI !== "true" && existsSync(latestManifestPath)) {
   const latestManifestBytes = readFileSync(latestManifestPath);
   const latestManifest = JSON.parse(readText(latestManifestPath));
   if (latestManifest.version === packageJson.version) {
@@ -100,15 +110,15 @@ if (process.env.CI !== "true" && existsSync(`${localInstallerDirectory}/latest.j
     assert.equal(latestManifest.notes.replace(/\r\n/gu, "\n"), readText(`NOTAS-VERSION-${packageJson.version}.md`).replace(/\r\n/gu, "\n"), "El manifiesto debe contener las notas reales de esta versión.");
     assert.ok(
       !(latestManifestBytes[0] === 0xEF && latestManifestBytes[1] === 0xBB && latestManifestBytes[2] === 0xBF),
-      "latest.json debe estar codificado como UTF-8 sin BOM.",
+      "El manifiesto debe estar codificado como UTF-8 sin BOM.",
     );
     const windowsPlatform = latestManifest.platforms?.["windows-x86_64"];
     assert.equal(typeof windowsPlatform?.signature, "string");
-    assert.ok(windowsPlatform.signature.length > 100, "latest.json no contiene una firma válida.");
+    assert.ok(windowsPlatform.signature.length > 100, "El manifiesto debe contener una firma válida.");
     assert.match(windowsPlatform.url, /^https:\/\/github\.com\//u);
     assert.ok(
       windowsPlatform.url.includes(`/releases/download/v${packageJson.version}/`),
-      "El activo de latest.json no apunta al tag de la versión actual.",
+      "El activo del manifiesto debe apuntar al tag de la versión actual.",
     );
     const installerSegments = new URL(windowsPlatform.url).pathname.split("/");
     const installerName = decodeURIComponent(installerSegments[installerSegments.length - 1] ?? "");
@@ -185,7 +195,7 @@ assert.ok(updaterWorkflow.includes("await update.install()"), "El paquete firmad
 assert.ok(updaterUi.includes("ACTUALIZACIÓN AUTOMÁTICA SEGURA"), "El usuario debe ver que Fortuna Real se está actualizando.");
 assert.ok(!updaterUi.includes("Actualizar ahora"), "La actualización detectada no debe depender de una acción manual.");
 const signatureVerifier = readText("src-tauri/examples/verify_installer.rs");
-for (const marker of ["PublicKey::decode", "verify_stream", "verifier.finalize()", "include_str!(\"../tauri.conf.json\")", "latest.json debe ser UTF-8 sin BOM"]) {
+for (const marker of ["PublicKey::decode", "verify_stream", "verifier.finalize()", "include_str!(\"../tauri.conf.json\")", "El manifiesto debe ser UTF-8 sin BOM"]) {
   assert.ok(signatureVerifier.includes(marker), `Falta la validación criptográfica del instalador: ${marker}.`);
 }
 for (const marker of [

@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference = "Stop"
 $Repository = "OscarD0823/auralis-fortuna-real"
 $ExpectedRemote = "https://github.com/OscarD0823/auralis-fortuna-real.git"
-$LatestManifestUrl = "https://github.com/OscarD0823/auralis-fortuna-real/releases/latest/download/latest.json"
+$LatestManifestUrl = "https://github.com/OscarD0823/auralis-fortuna-real/releases/latest/download/latest-v2.json"
 $ProgramFolderName = "1 Programa"
 $InstallerFolderName = "2 Instaladores"
 $LauncherFolderName = "3 Ejecutar"
@@ -144,7 +144,7 @@ try {
     Write-Step "Descargando el instalador normal de la ultima version..."
     $latest = Get-RemoteJson -Uri $LatestManifestUrl
     $installerUrl = [string]$latest.platforms."windows-x86_64".url
-    if (-not $installerUrl) { throw "latest.json no contiene el instalador para Windows x64." }
+    if (-not $installerUrl) { throw "El manifiesto de Windows no contiene el instalador para x64." }
     $installerUri = [Uri]$installerUrl
     if ($installerUri.Scheme -ne "https" -or $installerUri.Host -notin @("github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com")) {
         throw "GitHub devolvio una direccion de instalador no permitida."

@@ -68,9 +68,9 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEM5NUY2NzlGQkRFMzQwNDAKUldSQVFPTzluMmRmeVZ3azc2WGNWN0RoME1IR1F6SUVwT2ZtL2xDL1BValZCNWg2TDRJN2ljSXcK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEFENTQ1QzFFN0ZGNzYzM0YKUldRL1kvZC9IbHhVcldZZ0xReVNwQnhUZDNJbU1DSHhaejg2SWhZQ0Z4UWlLRndJUm9wQWhlWDkK",
       "endpoints": [
-        "https://github.com/OscarD0823/auralis-fortuna-real/releases/latest/download/latest.json"
+        "https://github.com/OscarD0823/auralis-fortuna-real/releases/latest/download/latest-v2.json"
       ],
       "windows": {
         "installMode": "quiet"

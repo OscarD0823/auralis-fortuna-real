@@ -89,7 +89,7 @@ carpeta `resources`: debe permanecer junto al ejecutable. El instalador comprueb
 una síntesis real antes de generar la entrega y verifica los archivos de la voz
 portátil. Si se produce un error, el aviso muestra su causa y permite reintentar.
 
-En cada apertura, la aplicación compara su versión con `latest.json` en GitHub
+Desde la 1.1.3, la aplicación compara su versión con `latest-v2.json` en GitHub
 Releases. Si existe una versión superior, muestra **Actualizando Fortuna Real**,
 descarga el instalador firmado, presenta el porcentaje, verifica la firma, instala
 y vuelve a abrir el programa. No descarga ni ejecuta código fuente. Si GitHub o
@@ -166,7 +166,7 @@ Solo repite `npm ci` cuando cambian los paquetes de `package-lock.json` (no cuan
 solo se incrementa la versión del producto), y solo repite toda la batería
 de pruebas cuando cambia el código. La compilación firmada siempre se realiza.
 Al terminar se verifica criptográficamente el instalador distribuido contra la
-clave pública incorporada en la aplicación, además de comprobar `latest.json`.
+clave pública incorporada en la aplicación, además de comprobar `latest-v2.json`.
 La firma del actualizador no es un certificado Authenticode: Windows puede mostrar
 un aviso de editor desconocido. El instructivo se copia junto al instalador.
 
@@ -183,10 +183,15 @@ Si se vuelve a abrir exactamente la misma versión, la primera alternativa cambi
 `Actualizar o reparar esta instalación`; en ese caso no existe una versión superior
 que instalar.
 
+Para pasar de la 1.1.2 o una versión anterior a la 1.1.3 en Windows, descarga
+el instalador oficial y selecciona **Actualizar directamente y conservar mis datos**.
+Esta instalación manual incorpora la nueva clave pública. A partir de la 1.1.3,
+el actualizador descarga las próximas versiones firmadas desde el nuevo canal.
+
 Para que las instalaciones existentes detecten una actualización hay que aumentar
 la versión en los archivos del proyecto y ejecutar `npm run publicar-actualizacion`.
 Un commit común de GitHub no reemplaza una instalación: la actualización aparece
-cuando existe un Release nuevo con `latest.json`, instalador y firma válidos.
+cuando existe un Release nuevo con `latest-v2.json`, instalador y firma válidos.
 
 ## Modo de desarrollo
 
@@ -266,6 +271,9 @@ compilado con esta configuración. La demostración local
 Las actualizaciones se publican en GitHub Releases del repositorio
 `OscarD0823/auralis-fortuna-real`. La clave privada de firma y la contraseña protegida
 se conservan únicamente en el perfil local de Windows, fuera del proyecto.
+La clave del canal actual se guarda en `%USERPROFILE%\.tauri\fortuna-real-v2.key`.
+El archivo `latest.json` contiene el último manifiesto firmado del canal anterior,
+correspondiente a la 1.1.2.
 
 La contraseña local se recupera cifrada con DPAPI y solo desde la cuenta de
 Windows que la creó. Si todavía no está protegida, el script la solicita, la
@@ -286,14 +294,13 @@ La publicación recomendada mantiene la clave exclusivamente en este computador:
 2. Confirma que GitHub CLI tiene sesión mediante `gh auth status`.
 3. Entra a `1 Programa` y ejecuta `npm run publicar-actualizacion`.
 4. Escribe la contraseña únicamente si es el primer uso o cambió la clave.
-5. El script valida el proyecto, genera el instalador, `.sig` y `latest.json`,
-   crea la etiqueta/Release y comprueba el manifiesto remoto.
+5. El script valida el proyecto, genera el instalador, `.sig` y `latest-v2.json`,
+   crea la etiqueta y el Release, y comprueba ambos manifiestos remotos.
 
 El script detiene la publicación si fallan los tipos, las pruebas de dominio y
 persistencia, la compilación, `cargo test`, Clippy o la coherencia de versiones.
-Después de publicar también comprueba que el endpoint `latest.json` informe la
-versión recién creada. La sesión local de `gh` publica los archivos; la clave de
-firma nunca sale del computador.
+El endpoint `latest-v2.json` informa la versión recién creada. La sesión local
+de `gh` publica los archivos. La clave de firma se mantiene en el perfil de Windows.
 
 Hasta publicar el Release correspondiente (por ejemplo `v1.0.6`), la versión local
 no se ofrecerá como actualización automática. Si no hay ningún Release publicado,
@@ -302,7 +309,7 @@ igualmente sin conexión; publicar y verificar el Release es un paso separado.
 
 `3 Ejecutar/Crear instalador Fortuna Real.cmd` o `npm run crear-instalador`
 producen dentro de `Entrega/2 Instaladores` el instalador, su archivo `.sig`,
-el ZIP y `latest.json` sin publicarlos.
+el ZIP y los manifiestos sin publicarlos.
 
 ## Validación en GitHub
 
@@ -334,6 +341,11 @@ Mejoras de Canicas 3D en las carreras nuevas y en la presentación de rondas rec
 #### Dificultad del recorrido
 
 - En mapas nuevos, Fácil ofrece una pista ancha y curvas abiertas. Media añade desnivel y obstáculos. Difícil estrecha la pista e incorpora curvas cerradas y descensos más pronunciados.
+
+#### Instalación de Windows
+
+- Para pasar de la 1.1.2 a la 1.1.3, abre el instalador oficial y elige Actualizar directamente y conservar mis datos.
+- El instalador incorpora una nueva clave pública para verificar las próximas actualizaciones automáticas.
 
 ### 1.1.1 → 1.1.2 — Animación de inicio reparada
 

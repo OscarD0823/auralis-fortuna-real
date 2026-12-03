@@ -8,14 +8,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().collect();
     if args.len() != 4 {
         return Err(
-            "Uso: verify_installer <instalador.exe> <instalador.exe.sig> <latest.json>".into(),
+            "Uso: verify_installer <instalador.exe> <instalador.exe.sig> <manifiesto.json>".into(),
         );
     }
     let installer_path = Path::new(&args[1]);
     let signature_base64 = fs::read_to_string(&args[2])?;
     let manifest_text = fs::read_to_string(&args[3])?;
     if manifest_text.starts_with('\u{feff}') {
-        return Err("latest.json debe ser UTF-8 sin BOM para que Tauri pueda leerlo.".into());
+        return Err("El manifiesto debe ser UTF-8 sin BOM para que Tauri pueda leerlo.".into());
     }
     let manifest: Value = serde_json::from_str(&manifest_text)?;
     let config: Value = serde_json::from_str(include_str!("../tauri.conf.json"))?;
@@ -26,7 +26,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let platform = &manifest["platforms"]["windows-x86_64"];
     if platform["signature"].as_str() != Some(signature_base64.trim()) {
-        return Err("latest.json no contiene la firma del instalador distribuido.".into());
+        return Err("El manifiesto debe contener la firma del instalador distribuido.".into());
     }
     let filename = installer_path
         .file_name()
@@ -36,7 +36,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         "https://github.com/OscarD0823/auralis-fortuna-real/releases/download/v{version}/{filename}"
     );
     if platform["url"].as_str() != Some(&expected_url) {
-        return Err("latest.json no apunta al instalador y la etiqueta correctos.".into());
+        return Err("El manifiesto debe apuntar al instalador y la etiqueta correctos.".into());
     }
 
     let public_key_text = String::from_utf8(

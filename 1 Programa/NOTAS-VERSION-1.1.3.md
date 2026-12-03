@@ -15,3 +15,8 @@ Mejoras de Canicas 3D en las carreras nuevas y en la presentación de rondas rec
 ### Dificultad del recorrido
 
 - En mapas nuevos, Fácil ofrece una pista ancha y curvas abiertas. Media añade desnivel y obstáculos. Difícil estrecha la pista e incorpora curvas cerradas y descensos más pronunciados.
+
+### Instalación de Windows
+
+- Para pasar de la 1.1.2 a la 1.1.3, abre el instalador oficial y elige Actualizar directamente y conservar mis datos.
+- El instalador incorpora una nueva clave pública para verificar las próximas actualizaciones automáticas.
