@@ -2419,6 +2419,22 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .marble-race-status strong { color: #f3ffff; font-size: 12px; text-transform: uppercase; letter-spacing: .45px; }
 .marble-race-status small { margin-top: 2px; color: #a6bec3; font-size: 12px; }
 .marble-race-status__copy { min-width: 0; }
+.race-stage-actions { display: flex; align-items: center; justify-content: end; gap: 12px; flex-wrap: wrap; }
+.text-button.race-home-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 7px 11px;
+  border: 1px solid #8caba870;
+  border-radius: 8px;
+  background: #172b30;
+  color: #e4eee9;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.text-button.race-home-button:hover { background: #273e42; }
 .marble-race-status__copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .marble-race-status__metrics { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
 .marble-race-status__metrics span { padding: 5px 7px; border: 1px solid rgba(9,224,223,.22); border-radius: 7px; color: #a8c0c5; background: rgba(9,224,223,.045); font-size: 12px; font-weight: 800; text-transform: uppercase; white-space: nowrap; }

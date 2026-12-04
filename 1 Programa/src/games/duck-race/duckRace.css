@@ -4,7 +4,7 @@
   margin-inline: auto;
   --river-ink: #f4ecd2;
   --river-muted: #b1c7b4;
-  --river-border: #779d812e;
+  --river-border: #86aba74a;
 }
 
 .duck-race__heading { margin-bottom: 16px; }
@@ -16,7 +16,7 @@
   min-width: 0;
   border: 1px solid var(--river-border);
   border-radius: 15px;
-  background: #132923;
+  background: linear-gradient(145deg, #183238, #10262a 67%);
   color: var(--river-ink);
 }
 .duck-race__status {
@@ -35,8 +35,9 @@
 .duck-race__status svg { color: #9adac7; }
 .duck-race__water-status { color: #b9cdb7; border-left: 1px solid #64887770; padding-left: 8px; }
 .duck-race__clock { font-variant-numeric: tabular-nums; color: #b9cdb7; white-space: nowrap; }
-.duck-race__arena { overflow: hidden; border-block: 1px solid var(--river-border); background: #3d6e60; }
-.duck-race__arena canvas { width: 100%; height: auto; aspect-ratio: 2 / 1; display: block; }
+.duck-race__arena { position: relative; aspect-ratio: 1.78; overflow: hidden; border-block: 1px solid var(--river-border); background: #27464b; }
+.duck-race__arena canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; visibility: hidden; }
+.duck-race__arena canvas.is-active { visibility: visible; }
 .duck-race__legend {
   display: flex;
   flex-wrap: wrap;
@@ -54,6 +55,14 @@
 .duck-race__key--obstacle { background: #bf9a71; }
 .duck-race__key--turtle { background: #ab925b; }
 .duck-race__key--crocodile { background: #899a5d; }
+.duck-race__key--rapid { background: #cbebe6; }
+.duck-race__key--eddy { background: #528aa2; }
+.duck-race__map-options { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 0 15px 12px; }
+.duck-race__map-options label { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: #c6dcbf; }
+.duck-race__map-options label svg { flex-shrink: 0; }
+.duck-race__map-options select { max-width: 100%; min-height: 40px; padding: 6px 8px; border: 1px solid #648b8b; border-radius: 7px; background: #18343a; color: var(--river-ink); font: inherit; font-size: .82rem; }
+.duck-race__new-map { min-height: 40px; }
+.duck-race__map-metrics { margin-left: auto; color: var(--river-muted); white-space: nowrap; font-variant-numeric: tabular-nums; font-size: .8rem; }
 .duck-race__actions { display: flex; gap: 12px 18px; align-items: center; flex-wrap: wrap; padding: 4px 15px 14px; }
 .duck-race__actions span { color: var(--river-muted); font-size: .81rem; }
 .duck-race__follow {
@@ -108,6 +117,7 @@
 .duck-race__restart { margin-top: 10px; font-size: .76rem; }
 .duck-race__events li { display: grid; gap: 3px; padding: 6px 8px; border-left: 2px solid #77988c; }
 .duck-race__events li[data-incident="fast"] { border-color: #9bd8b8; }
+.duck-race__events li[data-incident="rapid"], .duck-race__events li[data-incident="eddy"] { border-color: #88bbca; }
 .duck-race__events li[data-incident="log"], .duck-race__events li[data-incident="rock"], .duck-race__events li[data-incident="turtle"], .duck-race__events li[data-incident="injured"] { border-color: #d4a673; }
 .duck-race__events li[data-incident="caught"] { border-color: #dd826e; }
 .duck-race__events li strong { font-size: .75rem; }
@@ -126,6 +136,8 @@
   .duck-race__heading .compact-prize { display: none; }
   .duck-race__swimmers { max-height: 220px; }
   .duck-race__legend { gap: 7px 11px; }
+  .duck-race__arena { aspect-ratio: 1.5; }
+  .duck-race__map-metrics { margin-left: 0; }
   .duck-race__follow { width: 100%; max-width: none; margin-left: 0; }
   .duck-race__status { font-size: .75rem; }
 }

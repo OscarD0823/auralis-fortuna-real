@@ -700,6 +700,7 @@ function App() {
             onFinishRuleChange={(finishRule) => {
               if (!roundLocked) setMarbleFinishRule(finishRule);
             }}
+            onHome={returnToSetup}
             onRestart={restartSession}
             restartDisabled={roundLocked}
           />
@@ -710,7 +711,12 @@ function App() {
                 <span className="eyebrow">BETA · {modeLabels[mode]} · RONDA {roundNumber}</span>
                 <h1>Carrera de Patos</h1>
               </div>
-              {prize && <div className="compact-prize"><Trophy size={19} /><strong>{prize}</strong></div>}
+              <div className="race-stage-actions">
+                {prize && <div className="compact-prize"><Trophy size={19} /><strong>{prize}</strong></div>}
+                <button className="text-button race-home-button" type="button" onClick={returnToSetup}>
+                  <ArrowLeft size={17} /> Volver al inicio
+                </button>
+              </div>
             </div>
             {duckRaceWinner || activeParticipants.length < 2 ? (
               <div className="panel duck-race__final">
@@ -1397,6 +1403,7 @@ function MarblesScreen({
   onFinish,
   onDifficultyChange,
   onFinishRuleChange,
+  onHome,
   onRestart,
   restartDisabled,
 }: {
@@ -1418,6 +1425,7 @@ function MarblesScreen({
   onFinish: (racer: MarbleRacer, label: string, standings?: readonly GameStanding[]) => void;
   onDifficultyChange: (difficulty: MarbleDifficulty) => void;
   onFinishRuleChange: (finishRule: MarbleFinishRule) => void;
+  onHome: () => void;
   onRestart: () => void;
   restartDisabled: boolean;
 }) {
@@ -1462,7 +1470,9 @@ function MarblesScreen({
             <span className="eyebrow">BETA · {modeLabels[mode]} · RONDA {roundNumber}</span>
             <h1>Carrera de canicas</h1>
           </div>
-          <div className="live-badge"><span /> {finalWinner ? "CARRERA FINALIZADA" : "PISTA PROCEDURAL"}</div>
+          <button className="text-button race-home-button" type="button" onClick={onHome}>
+            <ArrowLeft size={17} /> Volver al inicio
+          </button>
         </div>
 
         {finalWinner ? (

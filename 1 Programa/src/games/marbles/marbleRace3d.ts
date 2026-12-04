@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { createRaceRenderer } from "../../shared/rendering/createRaceRenderer";
 import {
   getMarbleMotion,
   getTrackPosition,
@@ -19,6 +20,7 @@ import { cameraFarDistance, cameraPathCeiling, marbleCameraResponse, marbleChase
 import { marbleWeatherEnvelope } from "./marbleWeather";
 import { constrainCameraSightline, createCameraCollisionCells, createCameraTrackCollider } from "./marbleCameraCollision";
 import { trackFrameQuaternion } from "./marbleTrackFrame";
+import { addMarbleFoundry, marbleYards } from "./marbleFoundry";
 
 export type MarbleRaceVisualPhase = "ready" | "racing" | "finished";
 export type MarbleFollowCameraStyle = "chase" | "onboard" | "trackside" | "aerial";
@@ -118,8 +120,6 @@ const disposeReflectionEnvironment = (renderer: THREE.WebGLRenderer) => {
 };
 const WORLD_WIDTH = 28;
 const WORLD_DEPTH = 21;
-const BOARD_WIDTH = 30;
-const BOARD_DEPTH = 22.5;
 const GOLD = 0xd49a38;
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
@@ -365,8 +365,8 @@ const createGrainTexture = (concrete: boolean) => {
 
 const createMarbleSurfaceTexture = () => {
   const canvas = document.createElement("canvas");
-  canvas.width = 128;
-  canvas.height = 64;
+  canvas.width = 256;
+  canvas.height = 128;
   const context = canvas.getContext("2d");
   if (context) {
     const pixels = context.createImageData(canvas.width, canvas.height);
@@ -374,9 +374,11 @@ const createMarbleSurfaceTexture = () => {
       const latitude = y / (canvas.height - 1) * Math.PI;
       for (let x = 0; x < canvas.width; x += 1) {
         const longitude = x / canvas.width * Math.PI * 2;
-        const distortion = Math.sin(latitude) * (Math.sin(longitude + latitude * 2) * 3 + Math.cos(longitude * 3));
-        const bands = Math.sin(latitude * 9 + distortion);
-        const shade = 185 + bands * 15 + Math.pow(Math.max(0, bands), 10) * 54;
+        const distortion = Math.sin(latitude) * (Math.sin(longitude + latitude * 2) * 3.2 + Math.cos(longitude * 3));
+        const strata = latitude * 7.2 + distortion;
+        const vein = Math.sin(strata + .29 * Math.sin(longitude * 7 - latitude * 4));
+        const dust = Math.sin(longitude * 127 + latitude * 95) * Math.sin(longitude * 95 - latitude * 131);
+        const shade = 204 + vein * 19 + Math.max(0, vein) ** 18 * 25 + dust * 8;
         const index = (y * canvas.width + x) * 4;
         pixels.data[index] = shade;
         pixels.data[index + 1] = shade;
@@ -447,6 +449,65 @@ const createRibbonGeometry = (
   return geometry;
 };
 
+const addTrackStructure = (trackGroup: THREE.Group, samples: readonly TrackWorldPoint[], width: number, steel: THREE.Material) => {
+  const bays = samples.filter((_, index) => index % 17 === 5);
+  const beams: THREE.Matrix4[] = [];
+  const footings: THREE.Matrix4[] = [];
+  const up = new THREE.Quaternion();
+  const direction = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  const scale = new THREE.Vector3();
+  const quaternion = new THREE.Quaternion();
+  const connect = (from: THREE.Vector3, to: THREE.Vector3, thickness: number) => {
+    direction.subVectors(to, from);
+    const length = direction.length();
+    center.copy(from).lerp(to, .5);
+    quaternion.setFromUnitVectors(Y_AXIS, direction.multiplyScalar(1 / length));
+    scale.set(thickness, length, thickness);
+    beams.push(new THREE.Matrix4().compose(center, quaternion, scale));
+  };
+  for (const bay of bays) {
+    const across = new THREE.Vector3(bay.normal.x, 0, bay.normal.z).normalize();
+    const along = new THREE.Vector3(bay.tangent.x, 0, bay.tangent.z).normalize();
+    const bottom = -.89;
+    const top = bay.position.y - .26;
+    const height = top - bottom;
+    const towerDepth = height > 3 ? .64 : .35;
+    const legs = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([side, end]) => bay.position.clone()
+      .addScaledVector(across, side * width * .46).addScaledVector(along, end * towerDepth));
+    // Tall piers belong beside any lower lane passing below this span.
+    if (legs.some(leg => samples.some(sample => sample.position.y < top - .6
+      && Math.hypot(leg.x - sample.position.x, leg.z - sample.position.z) < width * .54))) continue;
+    for (const leg of legs) {
+      const foot = new THREE.Vector3(leg.x, bottom, leg.z);
+      const cap = new THREE.Vector3(leg.x, top, leg.z);
+      connect(foot, cap, height > 4 ? .23 : .29);
+      footings.push(new THREE.Matrix4().compose(foot.clone().setY(bottom + .16), up, new THREE.Vector3(.67, .38, .67)));
+    }
+    const crossbars = Math.min(5, Math.max(1, Math.ceil(height / 3.7)));
+    for (let level = 0; level < crossbars; level += 1) {
+      const floor = bottom + height * (level + .11) / crossbars;
+      const ceiling = bottom + height * (level + .92) / crossbars;
+      for (let face = 0; face < legs.length; face += 1) {
+        const first = legs[face];
+        const next = legs[(face + 1) % legs.length];
+        connect(first.clone().setY(ceiling), next.clone().setY(ceiling), .17);
+        if (height > 2) connect(first.clone().setY(floor), next.clone().setY(ceiling), .115);
+      }
+    }
+  }
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const trusses = new THREE.InstancedMesh(box, steel, beams.length);
+  trusses.name = "Riveted track trestles";
+  beams.forEach((matrix, index) => trusses.setMatrixAt(index, matrix));
+  trusses.castShadow = trusses.receiveShadow = true;
+  trackGroup.add(trusses);
+  const pads = new THREE.InstancedMesh(box, metalMaterial(0x937e65, .93), footings.length);
+  footings.forEach((matrix, index) => pads.setMatrixAt(index, matrix));
+  pads.receiveShadow = true;
+  trackGroup.add(pads);
+};
+
 const addTrackBody = (
   scene: THREE.Scene,
   track: MarbleTrack,
@@ -455,20 +516,21 @@ const addTrackBody = (
 ) => {
   const trackGroup = new THREE.Group();
   const width = marbleTrackWidthMeters(track);
+  const yard = marbleYards[track.difficulty];
   scene.add(trackGroup);
 
-  const deckMaterial = metalMaterial(0x353c3e, 0.78);
+  const deckMaterial = metalMaterial(yard.metal, 0.8);
   const deck = addMesh(trackGroup, createRibbonGeometry(samples, width + 0.58, 0, 0.64), deckMaterial);
   deck.castShadow = true;
   deck.receiveShadow = true;
   const deckTexture = createGrainTexture(false);
   deckTexture.repeat.set(1, track.lengthMeters / width);
   const surfaceColors: Record<TrackSurface, THREE.Color> = {
-    steel: new THREE.Color(0x878785),
-    grip: new THREE.Color(0x8c7962),
-    turbo: new THREE.Color(0x697d78),
-    ice: new THREE.Color(0x9eafb8),
-    mesh: new THREE.Color(0x737a7a),
+    steel: new THREE.Color(0x9b9f98),
+    grip: new THREE.Color(0xa18a6a),
+    turbo: new THREE.Color(0x6f9c92),
+    ice: new THREE.Color(0xaebdc1),
+    mesh: new THREE.Color(0x8e7971),
   };
   const laneMaterial = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -485,14 +547,16 @@ const addTrackBody = (
     const progress = index / (samples.length - 1);
     while (sectionIndex < track.sections.length - 1 && track.sections[sectionIndex].endProgress < progress) sectionIndex += 1;
     const { r, g, b } = surfaceColors[track.sections[sectionIndex].surface];
-    laneColors.push(r, g, b, r, g, b, r, g, b, r, g, b);
+    const shade = sectionIndex % 2 ? .96 : 1.02;
+    laneColors.push(r * shade, g * shade, b * shade, r * shade, g * shade, b * shade, r * .74, g * .74, b * .74, r * .74, g * .74, b * .74);
   });
   laneGeometry.setAttribute("color", new THREE.Float32BufferAttribute(laneColors, 3));
   const lane = addMesh(trackGroup, laneGeometry, laneMaterial);
   lane.receiveShadow = true;
 
-  const guardrail = metalMaterial(0x969b97, 0.62);
-  const lowerRail = metalMaterial(0x555b59, 0.68);
+  const guardrail = metalMaterial(0xb3afa0, 0.58);
+  const lowerRail = metalMaterial(yard.trim, 0.74);
+  const edgePaint = metalMaterial(0xd3c183, .88);
   [-1, 1].forEach((side) => {
     const outerRailPoints = samples.map((sample) => sample.position.clone()
       .addScaledVector(sample.normal, side * (width / 2 + 0.24))
@@ -504,6 +568,8 @@ const addTrackBody = (
     const innerRailCurve = new THREE.CatmullRomCurve3(innerRailPoints);
     addMesh(trackGroup, new THREE.TubeGeometry(outerRailCurve, samples.length, 0.095, lowDetail ? 5 : 7, false), guardrail);
     addMesh(trackGroup, new THREE.TubeGeometry(innerRailCurve, samples.length, 0.058, lowDetail ? 4 : 6, false), lowerRail);
+    const border = samples.map(sample => ({ ...sample, position: sample.position.clone().addScaledVector(sample.normal, side * (width / 2 - .14)) }));
+    addMesh(trackGroup, createRibbonGeometry(border, .075, .091, .013), edgePaint);
   });
 
   const seamSamples = samples.filter((_, index) => index > 3 && index < samples.length - 4 && index % 9 === 4);
@@ -537,11 +603,11 @@ const addTrackBody = (
   trackGroup.add(signals);
 
   const tieSamples = samples.filter((_, index) => index % 5 === 0);
-  const tieGeometry = new THREE.BoxGeometry(width + 0.72, 0.12, 0.2);
-  const ties = new THREE.InstancedMesh(tieGeometry, metalMaterial(0x4b4e48, 0.75), tieSamples.length);
+  const tieGeometry = new THREE.BoxGeometry(width + 0.75, 0.27, 0.24);
+  const ties = new THREE.InstancedMesh(tieGeometry, metalMaterial(0x585e5c, 0.78), tieSamples.length);
   tieSamples.forEach((sample, index) => {
     trackFrameQuaternion(sample.up, sample.tangent, quaternion);
-    matrix.compose(sample.position.clone().addScaledVector(sample.up, 0.095), quaternion, new THREE.Vector3(1, 1, 1));
+    matrix.compose(sample.position.clone().addScaledVector(sample.up, -0.13), quaternion, new THREE.Vector3(1, 1, 1));
     ties.setMatrixAt(index, matrix);
   });
   ties.castShadow = false;
@@ -580,44 +646,7 @@ const addTrackBody = (
   walls.receiveShadow = true;
   trackGroup.add(walls);
 
-  const supportSamples = samples.filter((_, index) => index % 22 === 8);
-  const supportSteel = metalMaterial(0x5b5e56, 0.72);
-  const supports = new THREE.InstancedMesh(new THREE.BoxGeometry(0.26, 1, 0.29), supportSteel, supportSamples.length * 2);
-  const supportScale = new THREE.Vector3(1, 1, 1);
-  const upright = new THREE.Quaternion();
-  supportSamples.forEach((sample, index) => {
-    const supportHeight = Math.max(0.5, sample.position.y + 0.78);
-    [-1, 1].forEach((side, sideIndex) => {
-      const position = sample.position.clone().addScaledVector(sample.normal, side * width * 0.36);
-      position.y = -0.84 + supportHeight / 2;
-      supportScale.y = supportHeight;
-      matrix.compose(position, upright, supportScale);
-      supports.setMatrixAt(index * 2 + sideIndex, matrix);
-    });
-  });
-  supports.castShadow = true;
-  supports.receiveShadow = true;
-  trackGroup.add(supports);
-
-  const bracedSamples = supportSamples.filter((sample) => sample.position.y > 1.8);
-  const braces = new THREE.InstancedMesh(new THREE.BoxGeometry(0.13, 1, 0.18), supportSteel, bracedSamples.length * 2);
-  const braceDirection = new THREE.Vector3();
-  bracedSamples.forEach((sample, index) => {
-    const span = width * 0.72;
-    const rise = Math.min(4.2, sample.position.y);
-    const midpoint = sample.position.clone();
-    midpoint.y -= 0.58 + rise / 2;
-    [-1, 1].forEach((side, sideIndex) => {
-      braceDirection.copy(sample.normal).multiplyScalar(side * span).addScaledVector(Y_AXIS, rise);
-      supportScale.y = braceDirection.length();
-      quaternion.setFromUnitVectors(Y_AXIS, braceDirection.normalize());
-      matrix.compose(midpoint, quaternion, supportScale);
-      braces.setMatrixAt(index * 2 + sideIndex, matrix);
-    });
-  });
-  braces.castShadow = true;
-  braces.receiveShadow = true;
-  trackGroup.add(braces);
+  addTrackStructure(trackGroup, samples, width, metalMaterial(yard.metal, .77));
 };
 
 const orientGroupOnTrack = (group: THREE.Group, track: MarbleTrack, progress: number) => {
@@ -1150,11 +1179,14 @@ const addStartFinishAndBay = (scene: THREE.Scene, race: PreparedMarbleRace) => {
   scene.add(bay);
   const bayWidth = Math.max(width * 1.45, columns * spacing + 0.65);
   const bayDepth = rows * spacing + 0.75;
-  addMesh(bay, new THREE.BoxGeometry(bayWidth, 0.35, bayDepth), metalMaterial(0x202b2e, 0.23), [0, -0.28, -bayDepth * 0.55]);
+  const paintedSteel = metalMaterial(marbleYards[track.difficulty].metal, .74);
+  const burnishedTrim = metalMaterial(marbleYards[track.difficulty].trim, .66);
+  const insulatedStone = metalMaterial(0x333b3c, .9);
+  addMesh(bay, new THREE.BoxGeometry(bayWidth, 0.35, bayDepth), paintedSteel, [0, -0.28, -bayDepth * 0.55]);
   addMesh(
     bay,
     new THREE.BoxGeometry(Math.max(0.4, bayWidth - 0.24), 0.055, Math.max(0.4, bayDepth - 0.22)),
-    metalMaterial(0x0d181c, 0.3),
+    insulatedStone,
     [0, -0.075, -bayDepth * 0.55],
   );
   for (let column = 1; column < columns; column += 1) {
@@ -1175,6 +1207,20 @@ const addStartFinishAndBay = (scene: THREE.Scene, race: PreparedMarbleRace) => {
   }
   addMesh(bay, new THREE.BoxGeometry(bayWidth + 0.16, 0.13, 0.14), metalMaterial(GOLD, 0.18), [0, -0.02, -bayDepth - 0.12]);
   [-1, 1].forEach((side) => addMesh(bay, new THREE.BoxGeometry(0.12, 0.28, bayDepth), metalMaterial(GOLD, 0.18), [side * bayWidth / 2, -0.04, -bayDepth * 0.55]));
+  for (const side of [-1, 1]) {
+    const shoulder = side * (width * .60 + .16);
+    addMesh(bay, new THREE.BoxGeometry(.31, 2.17, .38), paintedSteel, [shoulder, .86, .07]);
+    addMesh(bay, new THREE.BoxGeometry(.45, .28, .52), burnishedTrim, [shoulder, 1.86, .07]);
+    addMesh(bay, new THREE.BoxGeometry(.32, .92, .15), burnishedTrim, [shoulder - side * .17, .46, -.11], [0, 0, side * -.35]);
+  }
+  addMesh(bay, new THREE.BoxGeometry(width * 1.38 + .44, .24, .42), paintedSteel, [0, 1.99, .04]);
+  for (let lamp = -1; lamp <= 1; lamp += 1) {
+    addMesh(bay, new THREE.SphereGeometry(.078, 9, 6), glowMaterial(0xe6b356, .64), [lamp * .27, 1.9, -.197]);
+  }
+  const startLabel = createLabelSprite("SALIDA", "#eee0ba", true, true);
+  startLabel.position.set(0, 2.53, 0);
+  startLabel.scale.multiplyScalar(1.52);
+  bay.add(startLabel);
 
   const finishGroup = new THREE.Group();
   finishGroup.position.copy(finish.position);
@@ -1184,146 +1230,36 @@ const addStartFinishAndBay = (scene: THREE.Scene, race: PreparedMarbleRace) => {
   for (let index = 0; index < squares; index += 1) {
     addMesh(finishGroup, new THREE.BoxGeometry(width / squares, 0.045, 0.34), metalMaterial(index % 2 ? 0x050708 : 0xf2f2df, 0.4), [-width / 2 + width / squares * (index + 0.5), 0.13, 0]);
   }
-  [-1, 1].forEach((side) => addMesh(finishGroup, new THREE.CylinderGeometry(0.12, 0.16, 1.65, 8), metalMaterial(GOLD, 0.18), [side * width * 0.62, 0.75, 0]));
-  addMesh(finishGroup, new THREE.BoxGeometry(width * 1.4, 0.18, 0.25), glowMaterial(0xf6bd35, 0.9), [0, 1.52, 0]);
-  const finishLabel = createLabelSprite("META IMPERIAL", "#f6bd35", true);
-  finishLabel.userData.trackLabel = true;
-  finishLabel.position.set(0, 2.05, 0);
+  for (const side of [-1, 1]) {
+    addMesh(finishGroup, new THREE.BoxGeometry(.31, 2.02, .38), paintedSteel, [side * width * .65, .86, 0]);
+    addMesh(finishGroup, new THREE.BoxGeometry(.44, .22, .49), burnishedTrim, [side * width * .65, 1.81, 0]);
+  }
+  addMesh(finishGroup, new THREE.BoxGeometry(width * 1.47, .23, .29), burnishedTrim, [0, 1.9, 0]);
+  const finishLabel = createLabelSprite("META", "#f6dfaa", true, true);
+  finishLabel.position.set(0, 2.37, 0);
+  finishLabel.scale.multiplyScalar(1.52);
   finishGroup.add(finishLabel);
 };
 
-const addFactoryBoard = (scene: THREE.Scene, mapScale: number) => {
-  const board = new THREE.Group();
-  board.name = "GRP_FactoryBoard";
-  board.scale.set(mapScale, 1, mapScale);
-  scene.add(board);
-  const structuralSteel = metalMaterial(0x383d3b, 0.68);
-  const concreteTexture = createGrainTexture(true);
-  concreteTexture.repeat.set(3, 3);
-  const concreteTile = new THREE.MeshStandardMaterial({
-    color: 0x62655f,
-    map: concreteTexture,
-    bumpMap: concreteTexture,
-    bumpScale: 0.09,
-    roughness: 0.97,
-  });
-  const copper = metalMaterial(0x817362, 0.7);
+const addEnvironment = (scene: THREE.Scene, track: MarbleTrack, samples: readonly TrackWorldPoint[]) => {
+  const yard = marbleYards[track.difficulty];
+  const { mapScale } = track;
+  scene.background = new THREE.Color(yard.backdrop);
+  scene.fog = new THREE.FogExp2(yard.backdrop, 0.0046 / Math.sqrt(mapScale));
+  addMarbleFoundry(scene, track, samples.map(sample => sample.position), createGrainTexture(true));
 
-  const outerFloor = addMesh(
-    board,
-    new THREE.PlaneGeometry(44, 35),
-    new THREE.MeshStandardMaterial({ color: 0x2f3330, roughness: 1 }),
-    [0, -1.7, 0],
-    [-Math.PI / 2, 0, 0],
-  );
-  outerFloor.castShadow = false;
-  outerFloor.receiveShadow = true;
-  addMesh(
-    board,
-    new THREE.BoxGeometry(BOARD_WIDTH, 0.76, BOARD_DEPTH),
-    structuralSteel,
-    [0, -1.28, 0],
-  );
-
-  const panelColumns = 4;
-  const panelRows = 3;
-  const panelWidth = BOARD_WIDTH / panelColumns - 0.18;
-  const panelDepth = BOARD_DEPTH / panelRows - 0.18;
-  const panels = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(panelWidth, 0.055, panelDepth),
-    concreteTile,
-    panelColumns * panelRows,
-  );
-  panels.name = "SM_FactoryDeckPanels";
-  const matrix = new THREE.Matrix4();
-  let panelIndex = 0;
-  for (let row = 0; row < panelRows; row += 1) {
-    for (let column = 0; column < panelColumns; column += 1) {
-      matrix.makeTranslation(
-        -BOARD_WIDTH / 2 + BOARD_WIDTH / panelColumns * (column + 0.5),
-        -0.872,
-        -BOARD_DEPTH / 2 + BOARD_DEPTH / panelRows * (row + 0.5),
-      );
-      panels.setMatrixAt(panelIndex, matrix);
-      panelIndex += 1;
-    }
-  }
-  panels.receiveShadow = true;
-  board.add(panels);
-
-  const frameEdge = metalMaterial(0x66685b, 0.66);
-  [-1, 1].forEach((side) => {
-    const longEdge = addMesh(
-      board,
-      new THREE.BoxGeometry(BOARD_WIDTH - 0.8, 0.1, 0.12),
-      frameEdge,
-      [0, -0.78, side * (BOARD_DEPTH / 2 - 0.18)],
-    );
-    longEdge.castShadow = false;
-    const shortEdge = addMesh(
-      board,
-      new THREE.BoxGeometry(0.12, 0.1, BOARD_DEPTH - 0.8),
-      frameEdge,
-      [side * (BOARD_WIDTH / 2 - 0.18), -0.78, 0],
-    );
-    shortEdge.castShadow = false;
-  });
-
-  const rivetPositions: THREE.Vector3[] = [];
-  for (let x = -BOARD_WIDTH / 2 + 0.55; x <= BOARD_WIDTH / 2 - 0.5; x += 1.05) {
-    rivetPositions.push(new THREE.Vector3(x, -0.765, -BOARD_DEPTH / 2 + 0.28));
-    rivetPositions.push(new THREE.Vector3(x, -0.765, BOARD_DEPTH / 2 - 0.28));
-  }
-  for (let z = -BOARD_DEPTH / 2 + 1.1; z <= BOARD_DEPTH / 2 - 1; z += 1.05) {
-    rivetPositions.push(new THREE.Vector3(-BOARD_WIDTH / 2 + 0.28, -0.765, z));
-    rivetPositions.push(new THREE.Vector3(BOARD_WIDTH / 2 - 0.28, -0.765, z));
-  }
-  const rivets = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.055, 0.07, 0.08, 7),
-    copper,
-    rivetPositions.length,
-  );
-  rivets.name = "SM_FactoryDeckRivets";
-  rivetPositions.forEach((position, index) => {
-    matrix.makeTranslation(position.x, position.y, position.z);
-    rivets.setMatrixAt(index, matrix);
-  });
-  board.add(rivets);
-
-  [-1, 1].forEach((side) => {
-    const pipeCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(side * 13.9, -0.58, -8.7),
-      new THREE.Vector3(side * 13.9, -0.25, -5.1),
-      new THREE.Vector3(side * 14.15, -0.25, 4.8),
-      new THREE.Vector3(side * 13.55, -0.58, 8.8),
-    ]);
-    addMesh(board, new THREE.TubeGeometry(pipeCurve, 42, 0.12, 7, false), copper);
-    [-7.3, 7.3].forEach((z) => {
-      addMesh(board, new THREE.CylinderGeometry(0.48, 0.58, 1.35, 10), structuralSteel, [side * 13.25, -0.18, z]);
-      addMesh(board, new THREE.TorusGeometry(0.49, 0.07, 7, 16), copper, [side * 13.25, 0.34, z], [Math.PI / 2, 0, 0]);
-      addMesh(board, new THREE.CylinderGeometry(0.12, 0.18, 0.72, 8), copper, [side * 13.25, 0.8, z]);
-    });
-  });
-
-};
-
-const addEnvironment = (scene: THREE.Scene, mapScale: number) => {
-  scene.background = new THREE.Color(0x262b2a);
-  scene.fog = new THREE.FogExp2(0x262b2a, 0.005 / Math.sqrt(mapScale));
-  addFactoryBoard(scene, mapScale);
-
-  scene.add(new THREE.HemisphereLight(0xdbe1e3, 0x61564c, 1.05));
-  const key = new THREE.DirectionalLight(0xffe6c5, 2.45);
-  key.position.set(-8, 18, 10);
+  scene.add(new THREE.HemisphereLight(0xd9e6e4, 0x665848, 1.13));
+  const key = new THREE.DirectionalLight(track.difficulty === "hard" ? 0xffe1b8 : 0xffe7c9, 2.65);
+  key.position.set(-9, 21, 12);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
   key.shadow.camera.left = -18 * mapScale;
   key.shadow.camera.right = 18 * mapScale;
-  key.shadow.camera.top = 14 * mapScale;
-  key.shadow.camera.bottom = -14 * mapScale;
+  key.shadow.camera.top = 15 * mapScale;
+  key.shadow.camera.bottom = -15 * mapScale;
   key.shadow.bias = -0.0004;
   scene.add(key);
-  const fill = new THREE.DirectionalLight(0xbfccd4, 0.56);
+  const fill = new THREE.DirectionalLight(0xa9cfe2, 0.62);
   fill.position.set(10, 10, -12);
   scene.add(fill);
 };
@@ -1460,12 +1396,12 @@ const buildScene = (renderer: THREE.WebGLRenderer, race: PreparedMarbleRace, key
   camera.name = "CAM_MarbleRace";
   const followCamera = new THREE.PerspectiveCamera(64, 1, 0.12, 250);
   followCamera.name = "CAM_MarblePOV";
-  addEnvironment(scene, race.track.mapScale);
   const animatedParts: AnimatedPart[] = [];
   const glowMaterials: THREE.MeshStandardMaterial[] = [];
   const count = race.racers.length;
   const animateDecorations = count <= 96;
   const samples = createTrackSamples(race.track, count);
+  addEnvironment(scene, race.track, samples);
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   const trackBounds = new THREE.Box3().setFromPoints(samples.map((sample) => sample.position));
   const bayColumns = Math.max(2, Math.ceil(Math.sqrt(count * 1.15)));
@@ -1701,7 +1637,7 @@ const buildScene = (renderer: THREE.WebGLRenderer, race: PreparedMarbleRace, key
   weatherFeatures.forEach(({ group }) => group.traverse(child => dynamicCameraObjects.add(child)));
   scene.updateMatrixWorld(true);
   scene.traverse((object) => {
-    if (!(object instanceof THREE.Mesh) || object instanceof THREE.InstancedMesh || dynamicCameraObjects.has(object)) return;
+    if (!(object instanceof THREE.Mesh) || object instanceof THREE.InstancedMesh || object.userData.cameraTerrain || dynamicCameraObjects.has(object)) return;
     if (object === selectedRing || object === followBeacon) return;
     const material = object.material;
     if (!Array.isArray(material) && !material.transparent) cameraSourceObjects.push(object);
@@ -1826,7 +1762,7 @@ const releaseSceneState = (canvas: HTMLCanvasElement, state: MarbleSceneState) =
 };
 
 const createRenderer = (canvas: HTMLCanvasElement, participantCount: number) => {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: participantCount <= 96, alpha: false, powerPreference: "high-performance" });
+  const renderer = createRaceRenderer(canvas, participantCount <= 96);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
@@ -1954,7 +1890,7 @@ const updateRacers = (
       state.racerLabels[index].position.copy(
         state.labelVector.copy(stagingPosition).addScaledVector(trackPoint.up, radius + 0.42),
       );
-      state.racerLabels[index].visible = phase !== "finished" || index === selectedIndex;
+      state.racerLabels[index].visible = phase === "finished" ? index === selectedIndex : phase === "racing" && race.racers.length <= 6;
     }
     if (racer.previousWinner) {
       quaternion.setFromUnitVectors(Y_AXIS, trackPoint.up);

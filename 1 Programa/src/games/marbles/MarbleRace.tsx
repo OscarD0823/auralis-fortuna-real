@@ -22,6 +22,7 @@ import {
 } from "./marbleRaceEngine";
 import { disposeMarbleRace3D, drawMarbleRace3D, type MarbleFollowCameraStyle } from "./marbleRace3d";
 import { marbleLayoutLabels } from "./marbleTrackLayouts";
+import { marbleYards } from "./marbleFoundry";
 import { createMarbleStandings, type MarbleStanding } from "./marbleStandings";
 import { activeMarbleWeather, marbleWeatherAtProgress, marbleWeatherEnvelope, MARBLE_WEATHER_WARNING_MS } from "./marbleWeather";
 import "./marbleWeather.css";
@@ -91,15 +92,17 @@ const drawMechanicalBackground = (
   context: CanvasRenderingContext2D,
   width: number,
   height: number,
+  difficulty: MarbleDifficulty,
 ) => {
+  const yard = marbleYards[difficulty];
   const background = context.createRadialGradient(width * 0.48, height * 0.44, 20, width * 0.48, height * 0.44, width * 0.8);
-  background.addColorStop(0, "#0b2026");
-  background.addColorStop(0.48, "#061318");
-  background.addColorStop(1, "#010609");
+  background.addColorStop(0, `#${yard.rock.toString(16)}`);
+  background.addColorStop(0.62, `#${yard.backdrop.toString(16)}`);
+  background.addColorStop(1, "#172024");
   context.fillStyle = background;
   context.fillRect(0, 0, width, height);
 
-  context.strokeStyle = "rgba(62,122,132,.055)";
+  context.strokeStyle = "#231f1c2b";
   context.lineWidth = 1;
   const grid = Math.max(31, Math.round(width / 31));
   for (let x = 0; x < width; x += grid) {
@@ -107,6 +110,12 @@ const drawMechanicalBackground = (
   }
   for (let y = 0; y < height; y += grid) {
     context.beginPath(); context.moveTo(0, y); context.lineTo(width, y); context.stroke();
+  }
+  for (let index = 0; index < 750; index += 1) {
+    const x = (index * 173.153 + 7) % width;
+    const y = (index * 91.199 + 4) % height;
+    context.fillStyle = index % 3 ? "#d9cab634" : "#231f1c44";
+    context.fillRect(x, y, index % 5 + 1.25, .8);
   }
 
   const vignette = context.createRadialGradient(width / 2, height / 2, height * 0.22, width / 2, height / 2, height * 0.78);
@@ -119,8 +128,10 @@ const drawMechanicalBackground = (
 const drawTrackLayers = (
   context: CanvasRenderingContext2D,
   points: readonly ScaledTrackPoint[],
-  trackWidth: number,
+  track: MarbleTrack,
 ) => {
+  const trackWidth = track.trackWidth;
+  const yard = marbleYards[track.difficulty];
   context.save();
   context.lineJoin = "round";
   context.lineCap = "round";
@@ -140,11 +151,11 @@ const drawTrackLayers = (
   context.lineWidth = trackWidth + 32;
   context.stroke();
   traceTrack(context, points);
-  context.strokeStyle = "#9c6721";
+  context.strokeStyle = `#${yard.trim.toString(16)}`;
   context.lineWidth = trackWidth + 25;
   context.stroke();
   traceTrack(context, points);
-  context.strokeStyle = "#282b2c";
+  context.strokeStyle = `#${yard.metal.toString(16)}`;
   context.lineWidth = trackWidth + 18;
   context.stroke();
   traceTrack(context, points);
@@ -152,16 +163,24 @@ const drawTrackLayers = (
   context.lineWidth = trackWidth + 9;
   context.stroke();
   traceTrack(context, points);
-  context.strokeStyle = "#24292b";
+  context.strokeStyle = "#c2b68b";
   context.lineWidth = trackWidth;
   context.stroke();
   traceTrack(context, points);
-  context.strokeStyle = "rgba(2,18,22,.92)";
+  context.strokeStyle = "#656d69";
   context.lineWidth = trackWidth - 12;
   context.stroke();
+  const surfaces = { steel: "#90958c", grip: "#a68f70", turbo: "#638b83", ice: "#abbaaf", mesh: "#87766d" };
+  context.lineCap = "butt";
+  for (const section of track.sections) {
+    traceTrack(context, points.slice(section.startPointIndex, section.endPointIndex + 1));
+    context.strokeStyle = surfaces[section.surface];
+    context.lineWidth = trackWidth - 18;
+    context.stroke();
+  }
   traceTrack(context, points);
   context.setLineDash([9, 13]);
-  context.strokeStyle = "rgba(9,224,223,.22)";
+  context.strokeStyle = "#e5deba96";
   context.lineWidth = 2;
   context.stroke();
   context.setLineDash([]);
@@ -714,13 +733,13 @@ const getStaticTrackLayer = (
   const context = layer.getContext("2d");
   if (!context) return layer;
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
-  drawMechanicalBackground(context, width, height);
+  drawMechanicalBackground(context, width, height, race.track.difficulty);
   race.track.zones.forEach((zone) => {
     const point = getTrackPosition(race.track.points, zone.centerProgress);
     const scaled = scalePoint(point);
     drawZoneBase(context, zone.type, zone.color, scaled.x, scaled.y, Math.atan2(point.tangentY, point.tangentX), zone.scale);
   });
-  drawTrackLayers(context, scaledPoints, race.track.trackWidth);
+  drawTrackLayers(context, scaledPoints, race.track);
   drawTrackHardware(context, race.track, scalePoint);
   race.track.sections.forEach((section) => {
     const progress = (section.startProgress + section.endProgress) / 2;
@@ -1246,7 +1265,7 @@ export function MarbleRace({
 
   const status = phase === "ready" ? "Pista lista" : phase === "racing" ? "Carrera en vivo" : "Resultado confirmado";
   const statusDetail = phase === "ready"
-    ? `${race.track.name} · compromiso ${race.track.signature.toUpperCase()}`
+    ? `${marbleYards[difficulty].title} · ${marbleLayoutLabels[race.track.layout].name}`
     : `${finishRule === "first" ? "La primera" : "La última"} canica en meta ${mode === "direct" ? "gana" : "queda eliminada"}`;
   const displayedRanking: RankingItem[] = ranking.length > 0
     ? ranking

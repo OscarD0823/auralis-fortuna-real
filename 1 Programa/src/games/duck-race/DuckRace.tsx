@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bird, Flag, Play, RotateCcw, Waves } from "lucide-react";
+import { Bird, Flag, Map as MapIcon, Play, RefreshCw, RotateCcw, Waves } from "lucide-react";
 import type { DrawMode, GameStanding, Participant } from "../../core/types";
 import { fortunaAudio } from "../../shared/audio/audioEngine";
 import { createDuckRiverPainter, DUCK_RIVER_HEIGHT, DUCK_RIVER_WIDTH } from "./duckRaceCanvas";
 import {
   createDuckRaceSeed, duckIncidentLabels, duckRiverNames, duckSwimmerPosition, duckSwimmerStatus, prepareDuckRace,
-  type DuckSwimmer,
+  type DuckRiverLayout, type DuckSwimmer,
 } from "./duckRaceEngine";
+import { createDuckRiverCourse } from "./duckRiverCourse";
+import { createDuckRiverScene } from "./duckRiverScene";
 import "./duckRace.css";
 
 interface DuckRaceProps {
@@ -22,12 +24,19 @@ interface DuckRaceProps {
 const statusLabels = { swimming: "Nadando", injured: "Herido", finished: "En meta", out: "Fuera" };
 
 export function DuckRace({ participants, mode, initialSeed, onCommit, onFinish, onRestart, restartDisabled }: DuckRaceProps) {
-  const [race] = useState(() => prepareDuckRace(participants, mode, initialSeed ?? createDuckRaceSeed()));
+  const [startingRoster] = useState(participants);
+  const [seed, setSeed] = useState(() => initialSeed ?? createDuckRaceSeed());
+  const race = useMemo(() => prepareDuckRace(startingRoster, mode, seed), [startingRoster, mode, seed]);
+  const course = useMemo(() => createDuckRiverCourse(race), [race]);
   const [phase, setPhase] = useState<"ready" | "racing" | "finished">("ready");
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState("");
   const [followedId, setFollowedId] = useState("");
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [renderMode, setRenderMode] = useState<"3d" | "2d">("3d");
+  const arenaRef = useRef<HTMLDivElement>(null);
+  const webglRef = useRef<HTMLCanvasElement>(null);
+  const fallbackRef = useRef<HTMLCanvasElement>(null);
+  const sceneRef = useRef<ReturnType<typeof createDuckRiverScene> | null>(null);
   const painterRef = useRef<ReturnType<typeof createDuckRiverPainter> | null>(null);
   const elapsedRef = useRef(0);
   const frameRef = useRef(0);
@@ -37,41 +46,73 @@ export function DuckRace({ participants, mode, initialSeed, onCommit, onFinish, 
   const signScaleRef = useRef(1);
 
   const paint = useCallback((time: number) => {
-    const canvas = canvasRef.current;
+    const highlight = time >= race.durationMs ? race.selected.participant.id : followedRef.current;
+    if (sceneRef.current) {
+      sceneRef.current.render(time, highlight, reducedMotionRef.current);
+      return;
+    }
+    const canvas = fallbackRef.current;
     const painter = painterRef.current;
     if (!canvas || !painter) return;
     const context = canvas.getContext("2d");
     if (!context) return;
     context.setTransform(canvas.width / DUCK_RIVER_WIDTH, 0, 0, canvas.height / DUCK_RIVER_HEIGHT, 0, 0);
-    const highlight = time >= race.durationMs ? race.selected.participant.id : followedRef.current;
     painter(context, time, reducedMotionRef.current, highlight, signScaleRef.current);
   }, [race]);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+    const arena = arenaRef.current;
+    const webgl = webglRef.current;
+    const fallback = fallbackRef.current;
+    if (!arena || !webgl || !fallback) return;
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
     const syncMotion = () => { reducedMotionRef.current = preference.matches; };
     syncMotion();
     preference.addEventListener("change", syncMotion);
-    painterRef.current ??= createDuckRiverPainter(race);
+    const showFallback = () => {
+      sceneRef.current?.dispose();
+      sceneRef.current = null;
+      painterRef.current ??= createDuckRiverPainter(race);
+      setRenderMode("2d");
+    };
     const resize = () => {
       const scale = Math.min(window.devicePixelRatio || 1, 2);
-      const displayWidth = Math.max(1, canvas.clientWidth);
-      canvas.width = Math.round(displayWidth * scale);
-      canvas.height = Math.round(canvas.width * DUCK_RIVER_HEIGHT / DUCK_RIVER_WIDTH);
+      const displayWidth = Math.max(1, arena.clientWidth);
+      const displayHeight = Math.max(1, arena.clientHeight);
+      if (sceneRef.current) sceneRef.current.resize(displayWidth, displayHeight);
+      else {
+        fallback.width = Math.round(displayWidth * scale);
+        fallback.height = Math.round(displayHeight * scale);
+      }
       signScaleRef.current = Math.max(1, Math.min(2.6, 970 / displayWidth));
       paint(elapsedRef.current);
     };
+    const contextLost = (event: Event) => {
+      event.preventDefault();
+      showFallback();
+      resize();
+    };
+    try {
+      sceneRef.current = createDuckRiverScene(webgl, race, course);
+      setRenderMode("3d");
+      resize();
+    } catch {
+      showFallback();
+      resize();
+    }
+    webgl.addEventListener("webglcontextlost", contextLost);
     const observer = new ResizeObserver(resize);
-    observer.observe(canvas);
-    resize();
+    observer.observe(arena);
     return () => {
       observer.disconnect();
       preference.removeEventListener("change", syncMotion);
+      webgl.removeEventListener("webglcontextlost", contextLost);
       window.cancelAnimationFrame(frameRef.current);
+      sceneRef.current?.dispose();
+      sceneRef.current = null;
+      painterRef.current = null;
     };
-  }, [paint, race]);
+  }, [course, paint, race]);
 
   const finishRace = () => {
     const number = race.selected.number;
@@ -140,17 +181,25 @@ export function DuckRace({ participants, mode, initialSeed, onCommit, onFinish, 
   const outCount = standings.filter(row => row.status === "out").length;
   const status = phase === "ready" ? `${participants.length} patos en la salida`
     : phase === "finished" ? "Han terminado de nadar" : `${swimmingCount} nadando · ${outCount} fuera`;
+  const mapLocked = phase !== "ready" || Boolean(initialSeed);
+  const rapids = race.features.filter(feature => feature.kind === "rapid").length;
+
+  const changeRiver = (layout: DuckRiverLayout) => {
+    if (mapLocked || runningRef.current) return;
+    setError("");
+    setSeed(createDuckRaceSeed(layout));
+  };
 
   return (
-    <div className="duck-race__layout">
+    <div className="duck-race__layout" data-river-layout={race.layout} data-render-mode={renderMode}>
       <section className="duck-race__main" aria-label="Río de la carrera">
         <header className="duck-race__status">
           <span><Waves size={18} /> <strong>{duckRiverNames[race.layout]}</strong><span className="duck-race__water-status">{status}</span></span>
           <span className="duck-race__clock" aria-label="Tiempo transcurrido">{(elapsed / 1000).toFixed(1)} s</span>
         </header>
-        <div className="duck-race__arena">
-          <canvas ref={canvasRef} width={DUCK_RIVER_WIDTH} height={DUCK_RIVER_HEIGHT} role="img"
-            aria-label="Río visto desde arriba, con salida, meta, corrientes, obstáculos y animales" />
+        <div className="duck-race__arena" ref={arenaRef} role="img" aria-label={`${duckRiverNames[race.layout]}, con salida, meta, corrientes y obstáculos. Vista ${renderMode === "3d" ? "3D" : "2D"}.`}>
+          <canvas ref={webglRef} className={renderMode === "3d" ? "is-active" : ""} aria-hidden="true" />
+          <canvas ref={fallbackRef} width={DUCK_RIVER_WIDTH} height={DUCK_RIVER_HEIGHT} className={renderMode === "2d" ? "is-active" : ""} aria-hidden="true" />
         </div>
         <ul className="duck-race__legend" aria-label="Elementos del río">
           <li><i className="duck-race__key--fast" /> Corriente rápida</li>
@@ -158,7 +207,20 @@ export function DuckRace({ participants, mode, initialSeed, onCommit, onFinish, 
           <li><i className="duck-race__key--obstacle" /> Troncos y piedras</li>
           <li><i className="duck-race__key--turtle" /> Tortugas</li>
           <li><i className="duck-race__key--crocodile" /> Cocodrilos</li>
+          {rapids > 0 && <li><i className="duck-race__key--rapid" /> Saltos de agua</li>}
+          {race.features.some(feature => feature.kind === "eddy") && <li><i className="duck-race__key--eddy" /> Remolinos</li>}
         </ul>
+        <div className="duck-race__map-options">
+          <label><MapIcon size={17} aria-hidden="true" />
+            <select value={race.layout} aria-label="Elegir mapa del río" disabled={mapLocked} onChange={event => changeRiver(event.target.value as DuckRiverLayout)}>
+              {Object.entries(duckRiverNames).map(([layout, name]) => <option key={layout} value={layout}>{name}</option>)}
+            </select>
+          </label>
+          <button type="button" className="text-button duck-race__new-map" disabled={mapLocked} onClick={() => changeRiver(race.layout)}>
+            <RefreshCw size={16} /> Generar otro río
+          </button>
+          <span className="duck-race__map-metrics">{Math.round(course.length)} m · {rapids} {rapids === 1 ? "salto" : "saltos"} · {renderMode === "3d" ? "3D" : "2D"}</span>
+        </div>
         <div className="duck-race__actions">
           <button type="button" className="start-button duck-race__start" disabled={phase !== "ready"} onClick={startRace}>
             <Play size={17} fill="currentColor" /> {phase === "ready" ? (initialSeed ? "Reanudar carrera" : "Iniciar carrera")
