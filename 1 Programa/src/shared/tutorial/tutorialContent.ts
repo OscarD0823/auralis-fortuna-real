@@ -79,8 +79,8 @@ export const gameGuides: Record<PlayableGameId, GameGuide> = {
     beta: true,
     summary: "Los patos nadan solos por un río con corrientes, obstáculos, tortugas y cocodrilos.",
     steps: [
-      { title: "Prepara la salida", description: "Cada participante tiene un pato con número y color. Puedes elegir entre un remanso, un río con molino y un cañón con varios saltos.", action: "Elige el río y pulsa Iniciar carrera para soltar a los patos." },
-      { title: "Sigue las corrientes", description: "El agua clara y los saltos aceleran a los patos. El carril oscuro y los remolinos los frenan.", action: "Mira cómo cambia la distancia entre los patos." },
+      { title: "Prepara la salida", description: "Cada participante tiene un pato con número y color. Hay cinco ríos para elegir, desde un remanso hasta un delta con islotes.", action: "Elige el río y pulsa Iniciar carrera para soltar a los patos." },
+      { title: "Sigue las corrientes", description: "Los patos se reparten entre los brazos del río. El agua clara y los saltos los aceleran. El agua oscura y los remolinos los frenan.", action: "Pulsa Seguir de cerca para ver al pato que va delante o elige uno en la lista." },
       { title: "Observa los obstáculos", description: "Los troncos, las piedras y las tortugas desvían a los patos. Un cocodrilo puede atrapar a un pato o dejarlo herido y más lento el resto del recorrido.", action: "La clasificación indica quién está herido o fuera." },
       { title: "Revisa la clasificación", description: "En Ganador directo gana quien cruza primero. En Eliminación sale el último clasificado de cada ronda.", action: "Abre el resultado para ver el premio y guardar el comprobante." },
     ],

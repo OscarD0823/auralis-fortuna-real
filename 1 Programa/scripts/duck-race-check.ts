@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import type { Participant } from "../src/core/types.ts";
 import {
-  DUCK_INJURY_SPEED, createDuckRaceSeed, duckHazardProgress, duckSwimmerPosition, duckSwimmerStatus, isDuckWaterway, prepareDuckRace,
+  DUCK_INJURY_SPEED, createDuckRaceSeed, duckHazardProgress, duckSwimmerPosition, duckSwimmerStatus, getDuckRiverFeatures, isDuckWaterway, prepareDuckRace,
   type DuckIncidentKind,
 } from "../src/games/duck-race/duckRaceEngine.ts";
 import { createDuckRiverCourse } from "../src/games/duck-race/duckRiverCourse.ts";
@@ -12,11 +12,13 @@ const roster = (count: number): Participant[] => Array.from({ length: count }, (
 const observed = new Set<DuckIncidentKind>();
 const layouts = new Set<string>();
 const hazardOrders = new Set<string>();
-assert.match(createDuckRaceSeed(), /^dr3-/);
+assert.match(createDuckRaceSeed(), /^dr4-/);
 assert.equal(prepareDuckRace(roster(4), "direct", "dr1-resume-river").commitmentId,
   "RDP-0C6E57C7C2344CDFE12607E38E1E7431FFA4B239CBC34F69B8C832590EEAF655");
 assert.equal(prepareDuckRace(roster(4), "direct", "dr2-resume-river").commitmentId,
   "RDP-5118C0F86202166E4D65105F540E128B6C1E0D516B263C244B0198023152CBA6");
+assert.equal(prepareDuckRace(roster(3).map((person, index) => ({ ...person, id: "abc"[index] })),
+  "direct", "dr3-narrows-resume-river").commitmentId, "RDP-F8748A15BC881372E828DE2E32ADFC7504E4AA5FECA72C5AA93106F48654A20D");
 let checked = 0;
 for (const count of [2, 12, 200]) {
   const participants = roster(count);
@@ -93,6 +95,89 @@ assert.deepEqual([...observed].sort(), ["caught", "eddy", "fast", "injured", "lo
 assert.equal(layouts.size, 3);
 assert.ok(hazardOrders.size > 5);
 
+let branchedRivers = 0;
+let racesWithOvertakes = 0;
+let racesWithLateOvertakes = 0;
+for (const layout of ["backwater", "meanders", "narrows", "delta", "gorge"] as const) {
+  for (let trial = 0; trial < 6; trial += 1) {
+    const participants = roster(trial === 0 ? 2 : trial === 5 ? 200 : 12);
+    const seed = `dr4-${layout}-branches-${trial}`;
+    const race = prepareDuckRace(participants, "direct", seed);
+    const course = createDuckRiverCourse(race);
+    assert.equal(race.layout, layout);
+    assert.ok(course.length > 185 && race.durationMs > 30_000 && race.durationMs < 75_000);
+    assert.ok(race.forks && race.forks.length === 2);
+    assert.equal(race.selected.caught, false);
+    assert.deepEqual(prepareDuckRace(participants, "direct", seed), race);
+    assert.equal(prepareDuckRace([...participants].reverse(), "direct", seed).selected.participant.id, race.selected.participant.id);
+    const elimination = prepareDuckRace(participants, "elimination", seed);
+    assert.deepEqual(elimination.standings, race.standings);
+    assert.equal(elimination.selected, elimination.ranked[participants.length - 1]);
+
+    const features = new Map(getDuckRiverFeatures(race).map(feature => [feature.id, feature]));
+    assert.ok(features.size >= 12);
+    for (const fork of race.forks) {
+      for (const [index, arm] of fork.arms.entries()) {
+        for (const progress of [fork.start, fork.end]) for (const lane of [-1, 0, 1]) {
+          const main = course.at(progress, arm.center + lane / fork.arms.length);
+          const branch = course.at(progress, lane, arm.id);
+          assert.ok(Math.hypot(main.x - branch.x, main.y - branch.y, main.z - branch.z) < 1e-8, "La entrada y la salida del brazo deben conectar con el cauce principal.");
+        }
+        for (let step = 1; step < 20; step += 1) for (const lane of [-1, 1]) {
+          const progress = fork.start + (fork.end - fork.start) * step / 20;
+          const main = course.at(progress);
+          const from = course.at(progress - .0003, lane, arm.id);
+          const to = course.at(progress + .0003, lane, arm.id);
+          assert.ok(main.tx * (to.x - from.x) + main.tz * (to.z - from.z) > 0, "Las orillas deben seguir río abajo en las curvas.");
+        }
+        const next = fork.arms[index + 1];
+        if (next) {
+          const middle = (fork.start + fork.end) / 2;
+          const left = course.at(middle, 1, arm.id);
+          const right = course.at(middle, -1, next.id);
+          assert.ok(Math.hypot(left.x - right.x, left.z - right.z) > 5, "Debe quedar tierra entre los brazos.");
+        }
+      }
+    }
+
+    for (const swimmer of race.swimmers) {
+      assert.ok(swimmer.moves.every(move => move.end > move.start && move.endMs > move.startMs));
+      for (const [index, move] of swimmer.moves.entries()) {
+        const next = swimmer.moves[index + 1];
+        if (!next || move.arm === next.arm) continue;
+        const from = course.at(move.end, move.exitLane, move.arm);
+        const to = course.at(next.start, next.entryLane, next.arm);
+        assert.ok(Math.hypot(from.x - to.x, from.y - to.y, from.z - to.z) < 1e-8, "Un pato no debe saltar al cambiar de cauce.");
+      }
+      for (const event of swimmer.incidents) {
+        const feature = features.get(event.featureId)!;
+        assert.equal(feature.arm, event.arm);
+        if (event.arm) assert.equal(duckSwimmerPosition(swimmer, event.at).arm, event.arm);
+        if (event.kind === "caught") assert.equal(duckSwimmerStatus(swimmer, race.durationMs), "out");
+        if (event.kind === "injured" && duckSwimmerStatus(swimmer, event.at - 1) === "swimming") {
+          const before = duckSwimmerPosition(swimmer, event.at - 1).speed;
+          const after = duckSwimmerPosition(swimmer, event.at + 1).speed;
+          assert.ok(Math.abs(after / before - DUCK_INJURY_SPEED) < 1e-10);
+        }
+      }
+    }
+
+    const leaders = new Set<string>();
+    const lateLeaders = new Set<string>();
+    for (let time = 500; time < race.selected.endMs; time += 350) {
+      const leading = race.swimmers.filter(swimmer => duckSwimmerStatus(swimmer, time) !== "out")
+        .map(swimmer => ({ id: swimmer.participant.id, progress: duckSwimmerPosition(swimmer, time).progress }))
+        .sort((first, second) => second.progress - first.progress)[0];
+      leaders.add(leading.id);
+      if (leading.progress > race.forks[1].start) lateLeaders.add(leading.id);
+    }
+    if (leaders.size > 1) racesWithOvertakes += 1;
+    if (lateLeaders.size > 1) racesWithLateOvertakes += 1;
+    branchedRivers += 1;
+  }
+}
+assert.ok(racesWithOvertakes >= 18 && racesWithLateOvertakes >= 8);
+
 const storage = new Map<string, string>();
 Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
   getItem: (key: string) => storage.get(key) ?? null,
@@ -107,7 +192,7 @@ for (const mode of ["direct", "elimination"] as const) {
   useDrawStore.getState().setGame("duck-race");
   useDrawStore.getState().setMode(mode);
   useDrawStore.getState().beginSession();
-  const seed = "dr3-narrows-resume-river";
+  const seed = mode === "direct" ? "dr4-delta-resume-river" : "dr3-narrows-resume-river";
   const planned = prepareDuckRace(useDrawStore.getState().participants, mode, seed);
   useDrawStore.getState().commitRound({
     seed, commitmentId: planned.commitmentId,
@@ -132,4 +217,5 @@ for (const mode of ["direct", "elimination"] as const) {
     assert.deepEqual(readSavedDraw().eliminatedIds, [planned.selected.participant.id]);
   }
 }
-console.log(JSON.stringify({ riversChecked: checked, layouts: [...layouts], hazardOrders: hazardOrders.size, counts: [2, 12, 200], observed: [...observed], replayAndResults: true }));
+console.log(JSON.stringify({ legacyRivers: checked, branchedRivers, racesWithOvertakes, racesWithLateOvertakes,
+  hazardOrders: hazardOrders.size, counts: [2, 12, 200], observed: [...observed], replayAndResults: true }));

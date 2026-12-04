@@ -61,7 +61,7 @@
 .duck-race__map-options label { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: #c6dcbf; }
 .duck-race__map-options label svg { flex-shrink: 0; }
 .duck-race__map-options select { max-width: 100%; min-height: 40px; padding: 6px 8px; border: 1px solid #648b8b; border-radius: 7px; background: #18343a; color: var(--river-ink); font: inherit; font-size: .82rem; }
-.duck-race__new-map { min-height: 40px; }
+.duck-race__new-map, .duck-race__view { min-height: 40px; }
 .duck-race__map-metrics { margin-left: auto; color: var(--river-muted); white-space: nowrap; font-variant-numeric: tabular-nums; font-size: .8rem; }
 .duck-race__actions { display: flex; gap: 12px 18px; align-items: center; flex-wrap: wrap; padding: 4px 15px 14px; }
 .duck-race__actions span { color: var(--river-muted); font-size: .81rem; }
@@ -110,6 +110,7 @@
 .duck-race__swimmers li[data-followed] { box-shadow: inset 3px 0 #dfc983; background: #364438; }
 .duck-race__swimmers li strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .79rem; }
 .duck-race__swimmers li strong small { color: #a7bda9; font-size: .66rem; }
+.duck-race__arm { display: block; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
 .duck-race__rank, .duck-race__swimmers li em { color: var(--river-muted); font-size: .72rem; font-style: normal; }
 .duck-race__swimmers li[data-status="out"] em { color: #ffb3a0; }
 .duck-race__swimmers li[data-status="injured"] em { color: #ffdc9b; }

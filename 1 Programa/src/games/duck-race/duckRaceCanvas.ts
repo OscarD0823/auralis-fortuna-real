@@ -1,8 +1,9 @@
 import {
-  duckHazardProgress, duckSwimmerPosition, duckSwimmerStatus, isDuckWaterway, usesTerrainRiver,
+  duckHazardProgress, duckSwimmerPosition, duckSwimmerStatus, getDuckRiverFeatures, isDuckWaterway, usesTerrainRiver,
   type DuckCurrent, type DuckHazard, type DuckIncident, type DuckRacePlan, type DuckSwimmer,
 } from "./duckRaceEngine";
 import { createDuckRiverCourse, type DuckRiverCourse } from "./duckRiverCourse";
+import { riverPalettes } from "./duckRiverScenery";
 
 export const DUCK_RIVER_WIDTH = 1120;
 export const DUCK_RIVER_HEIGHT = 560;
@@ -19,23 +20,27 @@ const riverCurves = {
 
 const projectedCourses = new WeakMap<DuckRacePlan, { course: DuckRiverCourse; x: number; z: number; scale: number }>();
 
-const riverPoint = (race: DuckRacePlan, progress: number, lane = 0) => {
+const projectedCourse = (race: DuckRacePlan) => {
+  const cached = projectedCourses.get(race);
+  if (cached) return cached;
+  const course = createDuckRiverCourse(race);
+  const west = Math.min(...course.waterSamples.map(sample => sample.x - sample.width));
+  const east = Math.max(...course.waterSamples.map(sample => sample.x + sample.width));
+  const north = Math.min(...course.waterSamples.map(sample => sample.z - sample.width));
+  const south = Math.max(...course.waterSamples.map(sample => sample.z + sample.width));
+  const map = { course, x: (west + east) / 2, z: (north + south) / 2, scale: Math.min(964 / (east - west), 435 / (south - north)) };
+  projectedCourses.set(race, map);
+  return map;
+};
+
+const riverPoint = (race: DuckRacePlan, progress: number, lane = 0, arm?: string) => {
   if (usesTerrainRiver(race.seed)) {
-    let map = projectedCourses.get(race);
-    if (!map) {
-      const course = createDuckRiverCourse(race);
-      const west = Math.min(...course.samples.map(sample => sample.x - sample.width));
-      const east = Math.max(...course.samples.map(sample => sample.x + sample.width));
-      const north = Math.min(...course.samples.map(sample => sample.z - sample.width));
-      const south = Math.max(...course.samples.map(sample => sample.z + sample.width));
-      map = { course, x: (west + east) / 2, z: (north + south) / 2, scale: Math.min(940 / (east - west), 435 / (south - north)) };
-      projectedCourses.set(race, map);
-    }
-    const point = map.course.at(progress, lane);
+    const map = projectedCourse(race);
+    const point = map.course.at(progress, lane, arm);
     return { x: 560 + (point.x - map.x) * map.scale, y: 280 + (point.z - map.z) * map.scale,
       angle: Math.atan2(point.tz, point.tx), halfWidth: point.width * map.scale };
   }
-  const shape = riverCurves[race.layout];
+  const shape = race.layout === "delta" || race.layout === "gorge" ? riverCurves.meanders : riverCurves[race.layout];
   const phase = tau * (progress - 0.07);
   const bend = tau * (progress * 2 + 0.12 + race.bend);
   const slope = Math.atan2(tau * (shape.main * Math.cos(phase) + 2 * shape.side * Math.cos(bend)), 922);
@@ -48,18 +53,27 @@ const riverPoint = (race: DuckRacePlan, progress: number, lane = 0) => {
   };
 };
 
-const channel = (race: DuckRacePlan, start: number, end: number, low: number, high: number, steps: number) => {
+const channel = (race: DuckRacePlan, start: number, end: number, low: number, high: number, steps: number, arm?: string) => {
   const path = new Path2D();
   for (let index = 0; index <= steps; index += 1) {
-    const { x, y } = riverPoint(race, start + (end - start) * index / steps, low);
+    const { x, y } = riverPoint(race, start + (end - start) * index / steps, low, arm);
     if (index === 0) path.moveTo(x, y);
     else path.lineTo(x, y);
   }
   for (let index = steps; index >= 0; index -= 1) {
-    const { x, y } = riverPoint(race, start + (end - start) * index / steps, high);
+    const { x, y } = riverPoint(race, start + (end - start) * index / steps, high, arm);
     path.lineTo(x, y);
   }
   path.closePath();
+  return path;
+};
+
+const network = (race: DuckRacePlan, low: number, high: number) => {
+  if (!race.forks) return channel(race, -.14, 1.14, low, high, 112);
+  const path = new Path2D();
+  for (const { start, end, arm } of projectedCourse(race).course.channels) {
+    path.addPath(channel(race, start, end, low, high, Math.ceil((end - start) * 156), arm));
+  }
   return path;
 };
 
@@ -149,15 +163,15 @@ const drawRaceSign = (context: CanvasRenderingContext2D, race: DuckRacePlan, pro
 };
 
 const drawCurrent = (context: CanvasRenderingContext2D, race: DuckRacePlan, feature: DuckCurrent) => {
-  const first = riverPoint(race, feature.start);
-  const last = riverPoint(race, feature.end);
+  const first = riverPoint(race, feature.start, 0, feature.arm);
+  const last = riverPoint(race, feature.end, 0, feature.arm);
   if (feature.kind === "rapid") {
     const wash = context.createLinearGradient(first.x, first.y, last.x, last.y);
     wash.addColorStop(0, "#e1f0dd00");
     wash.addColorStop(.56, "#c8e0d781");
     wash.addColorStop(1, "#d2f7e500");
     context.fillStyle = wash;
-    context.fill(channel(race, feature.start, feature.end, -.98, .98, 22));
+    context.fill(channel(race, feature.start, feature.end, -.98, .98, 22, feature.arm));
     for (let eddy = 2; eddy <= 5; eddy += 1) {
       const p = feature.start + (feature.end - feature.start) * eddy / 7;
       const shore = riverPoint(race, p, -.83);
@@ -174,29 +188,32 @@ const drawCurrent = (context: CanvasRenderingContext2D, race: DuckRacePlan, feat
   color.addColorStop(0.8, "#75cabb57");
   color.addColorStop(1, "#75cabb00");
   context.fillStyle = color;
-  context.fill(channel(race, feature.start, feature.end, side * 0.03, side * 0.98, 26));
+  context.fill(channel(race, feature.start, feature.end, side * 0.03, side * 0.98, 26, feature.arm));
   const eddy = context.createLinearGradient(first.x, first.y, last.x, last.y);
   eddy.addColorStop(0, "#183d4b00");
   eddy.addColorStop(0.22, "#183d4b43");
   eddy.addColorStop(0.78, "#183d4b43");
   eddy.addColorStop(1, "#183d4b00");
   context.fillStyle = eddy;
-  context.fill(channel(race, feature.start + 0.006, feature.end - 0.006, side * -0.07, side * -0.98, 26));
+  const taper = Math.min(.006, (feature.end - feature.start) * .18);
+  context.fill(channel(race, feature.start + taper, feature.end - taper, side * -0.07, side * -0.98, 26, feature.arm));
 };
 
 const drawStillRiver = (context: CanvasRenderingContext2D, race: DuckRacePlan, waterPath: Path2D) => {
   const { width, height } = context.canvas;
+  const palette = riverPalettes[race.layout];
+  const colorValue = (color: number) => `#${color.toString(16).padStart(6, "0")}`;
   const terrain = context.createLinearGradient(0, 0, width * 0.72, height);
-  terrain.addColorStop(0, "#646d4c");
-  terrain.addColorStop(0.47, "#a3a47a");
-  terrain.addColorStop(1, "#596e52");
+  terrain.addColorStop(0, race.forks ? colorValue(palette.field) : "#646d4c");
+  terrain.addColorStop(0.47, race.forks ? colorValue(palette.earth) : "#a3a47a");
+  terrain.addColorStop(1, race.forks ? colorValue(palette.leaves) : "#596e52");
   context.fillStyle = terrain;
   context.fillRect(0, 0, width, height);
   const bankColors = ["#645a44", "#9e9671", "#bfb38a", "#c6ae82", "#7d9a7c"];
   bankColors.forEach((color, index) => {
     const margin = 1.29 - index * 0.063;
     context.fillStyle = color;
-    context.fill(channel(race, -0.14, 1.14, -margin, margin, 112));
+    context.fill(network(race, -margin, margin));
   });
   for (let index = 0; index < 1700; index += 1) {
     const x = noise(index, 7) * width;
@@ -207,37 +224,47 @@ const drawStillRiver = (context: CanvasRenderingContext2D, race: DuckRacePlan, w
 
   const water = context.createLinearGradient(0, 120, width, height * 0.84);
   water.addColorStop(0, "#295f61");
-  water.addColorStop(0.42, "#377c75");
-  water.addColorStop(0.73, "#306c6e");
+  water.addColorStop(0.42, race.forks ? colorValue(palette.water) : "#377c75");
+  water.addColorStop(0.73, race.forks ? colorValue(palette.water) : "#306c6e");
   water.addColorStop(1, "#225c61");
   context.fillStyle = water;
   context.fill(waterPath);
   context.fillStyle = "#91b59345";
-  context.fill(channel(race, -0.14, 1.14, -1, -0.78, 110));
+  context.fill(network(race, -1, -0.78));
   context.fillStyle = "#adc79539";
-  context.fill(channel(race, -0.14, 1.14, 0.78, 1, 110));
+  context.fill(network(race, 0.78, 1));
   context.fillStyle = "#183f4729";
-  context.fill(channel(race, -0.14, 1.14, -0.34, 0.37, 110));
+  context.fill(network(race, -0.34, 0.37));
 
-  for (const feature of race.features) if (isDuckWaterway(feature)) drawCurrent(context, race, feature);
-  for (let index = 0; index < 137; index += 1) {
+  context.save();
+  context.clip(waterPath);
+  for (const feature of getDuckRiverFeatures(race)) if (isDuckWaterway(feature)) drawCurrent(context, race, feature);
+  context.restore();
+  const course = race.forks ? projectedCourse(race).course : undefined;
+  for (let index = 0; index < (course ? 245 : 137); index += 1) {
     const progress = noise(index, 11) * 1.24 - 0.12;
     const side = index % 2 ? -1 : 1;
     const border = 0.9 + noise(index, 12) * 0.32;
-    const { x, y, angle } = riverPoint(race, progress, side * border);
+    const { x, y, angle } = riverPoint(race, progress, side * border, course?.armAt(progress, noise(index, 16)));
+    if (course && context.isPointInPath(waterPath, x, y)) continue;
     ellipse(context, x, y, 1.9 + noise(index, 13) * 5.1, 1.1 + noise(index, 14) * 1.9, index % 3 ? "#8a8a70" : "#c4b38e", angle);
     if (index % 3 === 0 && progress > 0.035 && progress < 0.96) drawReeds(context, x, y, index);
   }
-  for (let index = 0; index < 33; index += 1) {
-    const progress = (index + 0.2) / 33 + noise(index, 15) * 0.023;
+  const trees = course ? 105 : 33;
+  for (let index = 0; index < trees; index += 1) {
+    const progress = (index + 0.2) / trees + noise(index, 15) * 0.023;
     const side = index % 2 ? 1 : -1;
-    const { x, y } = riverPoint(race, progress, side * (1.6 + noise(index, 16) * 0.76));
-    drawTree(context, x, y, 14 + noise(index, 17) * 24, index);
+    const arm = course?.armAt(progress, noise(index, 26));
+    const { x, y } = riverPoint(race, progress, side * (1.6 + noise(index, 16) * 0.76), arm);
+    const size = (arm ? 9 : 14) + noise(index, 17) * (arm ? 13 : 24);
+    if (course && (context.isPointInPath(waterPath, x, y) || context.isPointInPath(waterPath, x - size * .27, y)
+      || context.isPointInPath(waterPath, x + size * .27, y) || context.isPointInPath(waterPath, x, y - size * .30))) continue;
+    drawTree(context, x, y, size, index);
   }
   drawBuoy(context, race, 0, false);
   drawBuoy(context, race, 1, true);
   if (usesTerrainRiver(race.seed)) {
-    const bridge = riverPoint(race, race.layout === "narrows" ? .593 : .704);
+    const bridge = riverPoint(race, race.forks ? race.forks[0].end * .52 + race.forks[1].start * .48 : race.layout === "narrows" ? .593 : .704);
     context.save();
     context.translate(bridge.x, bridge.y);
     context.rotate(bridge.angle);
@@ -334,15 +361,19 @@ const drawTurtle = (context: CanvasRenderingContext2D, attack: number) => {
 const drawHazard = (context: CanvasRenderingContext2D, race: DuckRacePlan, feature: DuckHazard, elapsed: number, incident?: DuckIncident) => {
   const relativeTime = incident ? elapsed - incident.at : -250;
   const lunge = Math.max(0, relativeTime < 0 ? 1 + relativeTime / 250 : 1 - relativeTime / 550) ** 1.4;
-  const animalOffset = feature.kind === "crocodile" ? 0.045 - 0.012 * lunge : feature.kind === "turtle" ? 0.018 : 0;
+  const animalOffset = feature.kind === "crocodile" ? (race.forks ? .015 - .007 * lunge : .045 - .012 * lunge)
+    : feature.kind === "turtle" ? (race.forks ? .006 : .018) : 0;
   const center = riverPoint(race, duckHazardProgress(feature) + animalOffset,
-    feature.lane + ((incident?.lane ?? feature.lane) - feature.lane) * lunge);
+    feature.lane + ((incident?.lane ?? feature.lane) - feature.lane) * lunge, feature.arm);
   context.save();
   context.translate(center.x, center.y);
   context.rotate(center.angle);
   if (feature.kind === "log") drawLog(context, center.halfWidth * feature.reach);
   else if (feature.kind === "rock") drawRock(context, center.halfWidth * feature.reach);
-  else if (feature.kind === "turtle") drawTurtle(context, lunge);
+  else if (feature.kind === "turtle") {
+    if (race.forks) context.scale(.67, .67);
+    drawTurtle(context, lunge);
+  }
   else if (feature.kind === "eddy") {
     context.rotate(-elapsed / 240);
     const span = center.halfWidth * feature.reach;
@@ -356,7 +387,10 @@ const drawHazard = (context: CanvasRenderingContext2D, race: DuckRacePlan, featu
       stroke(context, spiral, "#c7ece1b0", 1.6);
     }
   }
-  else drawCrocodile(context, elapsed, lunge);
+  else {
+    if (race.forks) context.scale(.72, .72);
+    drawCrocodile(context, elapsed, lunge);
+  }
   context.restore();
 };
 
@@ -366,10 +400,10 @@ const drawDuck = (
 ) => {
   const status = duckSwimmerStatus(swimmer, elapsed);
   if (status === "out") return;
-  const { progress, lane, speed } = duckSwimmerPosition(swimmer, elapsed);
+  const { progress, lane, speed, arm } = duckSwimmerPosition(swimmer, elapsed);
   const launch = Math.min(1, elapsed / 1_080);
   const blend = launch * launch * (3 - 2 * launch);
-  const point = riverPoint(race, staging.progress * (1 - blend) + progress * blend, staging.lane * (1 - blend) + lane * blend);
+  const point = riverPoint(race, staging.progress * (1 - blend) + progress * blend, staging.lane * (1 - blend) + lane * blend, arm);
   context.save();
   context.translate(point.x, point.y);
   context.rotate(point.angle + (speed > 0 && !reducedMotion ? Math.sin(elapsed / 95 + swimmer.number) * 0.055 : 0));
@@ -408,7 +442,8 @@ const drawDuck = (
 };
 
 export function createDuckRiverPainter(race: DuckRacePlan) {
-  const waterPath = channel(race, -0.14, 1.14, -1, 1, 112);
+  const waterPath = network(race, -1, 1);
+  const course = race.forks ? projectedCourse(race).course : undefined;
   const background = document.createElement("canvas");
   background.width = DUCK_RIVER_WIDTH;
   background.height = DUCK_RIVER_HEIGHT;
@@ -417,8 +452,9 @@ export function createDuckRiverPainter(race: DuckRacePlan) {
   drawStillRiver(context, race, waterPath);
   const incidents = race.swimmers.flatMap(swimmer => swimmer.incidents)
     .filter(event => event.kind !== "fast" && event.kind !== "slow").sort((a, b) => a.at - b.at);
-  const currents = race.features.filter(isDuckWaterway);
-  const hazards = race.features.filter((feature): feature is DuckHazard => !isDuckWaterway(feature));
+  const features = getDuckRiverFeatures(race);
+  const currents = features.filter(isDuckWaterway);
+  const hazards = features.filter((feature): feature is DuckHazard => !isDuckWaterway(feature));
   const columns = Math.min(race.swimmers.length, Math.max(6, Math.ceil(Math.sqrt(race.swimmers.length))));
   const rowSpacing = Math.min(0.025, 0.072 / Math.ceil(race.swimmers.length / columns));
   const swimmers = race.swimmers.map((swimmer, index) => ({ swimmer, staging: {
@@ -426,7 +462,28 @@ export function createDuckRiverPainter(race: DuckRacePlan) {
     lane: (index % columns / (columns - 1) - 0.5) * 1.28,
   } }));
 
-  return (frame: CanvasRenderingContext2D, elapsed: number, reducedMotion: boolean, highlight?: string, signScale = 1) => {
+  const viewScale = 2.05;
+  let focusX = DUCK_RIVER_WIDTH / 2;
+  let focusY = DUCK_RIVER_HEIGHT / 2;
+  let wasClose = false;
+  let lastElapsed = 0;
+  return (frame: CanvasRenderingContext2D, elapsed: number, reducedMotion: boolean, highlight?: string, signScale = 1, close = false) => {
+    frame.save();
+    const focused = close ? swimmers.find(entry => entry.swimmer.participant.id === highlight) : undefined;
+    if (focused) {
+      const { progress, lane, arm } = duckSwimmerPosition(focused.swimmer, elapsed);
+      const point = riverPoint(race, progress, lane, arm);
+      const blend = wasClose && !reducedMotion && elapsed > lastElapsed ? 1 - Math.exp(-(elapsed - lastElapsed) / 145) : 1;
+      focusX += (point.x - focusX) * blend;
+      focusY += (point.y - focusY) * blend;
+      const left = Math.max(0, Math.min(DUCK_RIVER_WIDTH * (1 - 1 / viewScale), focusX - DUCK_RIVER_WIDTH / (viewScale * 2)));
+      const top = Math.max(0, Math.min(DUCK_RIVER_HEIGHT * (1 - 1 / viewScale), focusY - DUCK_RIVER_HEIGHT / (viewScale * 2)));
+      frame.scale(viewScale, viewScale);
+      frame.translate(-left, -top);
+      signScale = Math.max(1, signScale / viewScale);
+    }
+    wasClose = Boolean(focused);
+    lastElapsed = elapsed;
     frame.drawImage(background, 0, 0);
     frame.lineCap = "round";
     frame.save();
@@ -435,7 +492,7 @@ export function createDuckRiverPainter(race: DuckRacePlan) {
     for (let index = 0; index < 93; index += 1) {
       const progress = fraction(noise(index, 21) + time / 1000 * (0.012 + noise(index, 22) * 0.013)) * 1.15 - 0.075;
       const lane = (noise(index, 23) - 0.5) * 1.94;
-      const { x, y, angle } = riverPoint(race, progress, lane);
+      const { x, y, angle } = riverPoint(race, progress, lane, course?.armAt(progress, noise(index, 31)));
       const length = 3 + noise(index, 24) * 9;
       stroke(frame, [[x, y], [x + Math.cos(angle) * length, y + Math.sin(angle) * length]], index % 3 ? "#c0e4cf4e" : "#243f456e");
     }
@@ -445,7 +502,7 @@ export function createDuckRiverPainter(race: DuckRacePlan) {
         const position = fraction(noise(index, 25 + currentIndex) + time / (fast ? 1150 : 3700));
         const lane = (fast ? current.fastSide : -current.fastSide) * (0.11 + noise(index, 27) * 0.67 + position * 0.12);
         const progress = current.start + (current.end - current.start) * position;
-        const { x, y, angle } = riverPoint(race, progress, lane);
+        const { x, y, angle } = riverPoint(race, progress, lane, current.arm);
         const length = fast ? 12 + noise(index, 28) * 9 : 3 + noise(index, 28) * 6;
         frame.globalAlpha = Math.sin(position * Math.PI);
         stroke(frame, [[x, y], [x + Math.cos(angle) * length, y + Math.sin(angle) * length]], fast ? "#edffe2cb" : "#cbe7cb71", fast ? 1.65 : 0.95);
@@ -466,8 +523,8 @@ export function createDuckRiverPainter(race: DuckRacePlan) {
     if (followed) {
       const { swimmer, staging } = followed;
       if (duckSwimmerStatus(swimmer, elapsed) === "out") {
-        const { progress, lane } = duckSwimmerPosition(swimmer, elapsed);
-        const point = riverPoint(race, progress, lane);
+        const { progress, lane, arm } = duckSwimmerPosition(swimmer, elapsed);
+        const point = riverPoint(race, progress, lane, arm);
         ellipse(frame, point.x, point.y, 8.5 * signScale, 8.5 * signScale, "#1f342f");
         frame.font = `700 ${12 * signScale}px system-ui, sans-serif`;
         frame.textAlign = "center";
@@ -480,11 +537,10 @@ export function createDuckRiverPainter(race: DuckRacePlan) {
     }
     drawRaceSign(frame, race, 0, signScale);
     drawRaceSign(frame, race, 1, signScale);
-    if (reducedMotion) return;
-    for (const incident of nearby) {
+    for (const incident of reducedMotion ? [] : nearby) {
       const life = (elapsed - incident.at) / 790;
       if (life < 0 || life >= 1) continue;
-      const point = riverPoint(race, incident.progress, incident.lane);
+      const point = riverPoint(race, incident.progress, incident.lane, incident.arm);
       frame.save();
       frame.globalAlpha = (1 - life) * 0.8;
       frame.strokeStyle = incident.kind === "caught" ? "#f5f5dc" : "#d4ede0";
@@ -494,5 +550,6 @@ export function createDuckRiverPainter(race: DuckRacePlan) {
       frame.stroke();
       frame.restore();
     }
+    frame.restore();
   };
 }

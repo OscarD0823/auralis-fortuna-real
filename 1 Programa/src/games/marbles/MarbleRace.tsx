@@ -848,10 +848,13 @@ const drawRace = (
     const recoveryOffset = state.recovering
       ? state.recoveryDirection * Math.sin(state.recoveryPhase * Math.PI) * Math.min(race.track.trackWidth * 0.76, 38)
       : 0;
-    const offset = racer.lane * Math.min(race.track.trackWidth * 0.34, 12 + count * 0.08)
+    const radius = baseRadius * state.radiusScale;
+    const laneLimit = Math.max(3, race.track.trackWidth / 2 - radius) + state.recoveryLift * 24;
+    const drift = racer.lane * Math.min(race.track.trackWidth * 0.34, 12 + count * 0.08)
       + collisionWobble
       + ("lateralImpulse" in state ? state.lateralImpulse * 2.35 : 0)
       + recoveryOffset;
+    const offset = Math.max(-laneLimit, Math.min(laneLimit, drift));
     const trackX = scaled.x - point.tangentY * offset;
     const trackY = scaled.y + point.tangentX * offset;
     const stagingIndex = racer.number - 1;
@@ -862,8 +865,7 @@ const drawRace = (
     const launchBlend = phase === "ready" ? 0 : Math.min(1, elapsedMs / 760);
     const smoothLaunch = launchBlend * launchBlend * (3 - 2 * launchBlend);
     const x = stagingX + (trackX - stagingX) * smoothLaunch;
-    const y = stagingY + (trackY - stagingY) * smoothLaunch + state.recoveryDrop * 10;
-    const radius = baseRadius * state.radiusScale;
+    const y = stagingY + (trackY - stagingY - state.recoveryLift * 22) * smoothLaunch;
 
     context.save();
     if (state.activePower || state.recovering) {

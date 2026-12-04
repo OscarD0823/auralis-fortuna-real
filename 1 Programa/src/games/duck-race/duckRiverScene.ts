@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { createRaceRenderer } from "../../shared/rendering/createRaceRenderer";
 import {
-  duckHazardProgress, duckSwimmerPosition, duckSwimmerStatus, isDuckWaterway, usesTerrainRiver,
+  duckHazardProgress, duckSwimmerPosition, duckSwimmerStatus, getDuckRiverFeatures, isDuckWaterway, usesTerrainRiver,
   type DuckHazard, type DuckRacePlan,
 } from "./duckRaceEngine";
 import type { DuckRiverCourse, RiverPoint } from "./duckRiverCourse";
@@ -34,39 +34,50 @@ const addWater = (scene: THREE.Scene, race: DuckRacePlan, course: DuckRiverCours
   texture.repeat.set(2.2, course.length / 8.8);
   texture.anisotropy = 4;
 
-  const waterFeatures = race.features.filter(isDuckWaterway);
+  const waterFeatures = getDuckRiverFeatures(race).filter(isDuckWaterway);
   const positions: number[] = [];
   const colors: number[] = [];
   const uv: number[] = [];
   const indices: number[] = [];
-  const rings = 290;
-  const lanes = 18;
+  const channels = race.forks ? course.channels : [{ start: -.04, end: 1.028, arm: undefined }];
+  const meetingLanes = new Map(race.forks?.flatMap(fork => fork.arms.map(arm => [arm.id, { center: arm.center, width: 1 / fork.arms.length }])));
   const deep = new THREE.Color(palette.water);
   const shallows = new THREE.Color(palette.shallows);
   const rapidColor = new THREE.Color(0xc6e3d3);
   const currentsColor = new THREE.Color(0x77b7af);
   const slackColor = new THREE.Color(0x335f6f);
   const color = new THREE.Color();
-  for (let row = 0; row <= rings; row += 1) {
-    const progress = row / rings * 1.068 - .04;
-    const weather = waterFeatures.find(feature => progress >= feature.start && progress <= feature.end);
-    const local = weather ? (progress - weather.start) / (weather.end - weather.start) : 0;
-    const blend = Math.sin(Math.PI * local);
-    for (let column = 0; column <= lanes; column += 1) {
-      const lane = column / lanes * 2 - 1;
-      const point = course.at(progress, lane);
-      positions.push(point.x, point.y, point.z);
-      uv.push(column / lanes, row / rings);
-      color.copy(deep).lerp(shallows, Math.abs(lane) ** 2.6 * .83);
-      if (weather) {
-        if (weather.kind === "rapid") color.lerp(rapidColor, blend * (.31 + Math.sin(row * 1.13 + column * .45) ** 2 * .34));
-        else color.lerp(lane * weather.fastSide > 0 ? currentsColor : slackColor, blend * .65);
-      }
-      colors.push(color.r, color.g, color.b);
-      if (row < rings && column < lanes) {
-        const cell = row * (lanes + 1) + column;
-        const next = cell + lanes + 1;
-        indices.push(cell, cell + 1, next, cell + 1, next + 1, next);
+  for (const { start, end, arm } of channels) {
+    const rings = race.forks ? Math.max(20, Math.ceil((end - start) * 390)) : 290;
+    const lanes = arm ? 10 : 18;
+    const offset = positions.length / 3;
+    const currents = waterFeatures.filter(feature => feature.arm === arm);
+    const inlet = arm ? meetingLanes.get(arm) : undefined;
+    for (let row = 0; row <= rings; row += 1) {
+      const fraction = row / rings;
+      const progress = THREE.MathUtils.lerp(start, end, fraction);
+      const point = course.at(progress, 0, arm);
+      const weather = currents.find(feature => progress >= feature.start && progress <= feature.end);
+      const local = weather ? (progress - weather.start) / (weather.end - weather.start) : 0;
+      const blend = Math.sin(Math.PI * local);
+      const shoreBlend = inlet ? THREE.MathUtils.smoothstep(Math.sin(Math.PI * fraction) ** 2, .035, .40) : 1;
+      for (let column = 0; column <= lanes; column += 1) {
+        const lane = column / lanes * 2 - 1;
+        const meetingLane = inlet ? inlet.center + lane * inlet.width : lane;
+        positions.push(point.x + lane * point.nx * point.width, point.y, point.z + lane * point.nz * point.width);
+        uv.push((1 + meetingLane) / 2, progress);
+        const shoreTint = THREE.MathUtils.lerp(Math.abs(meetingLane) ** 2.6, Math.abs(lane) ** 2.6, shoreBlend);
+        color.copy(deep).lerp(shallows, shoreTint * .83);
+        if (weather) {
+          if (weather.kind === "rapid") color.lerp(rapidColor, blend * (.31 + Math.sin(row * 1.13 + column * .45) ** 2 * .34));
+          else color.lerp(lane * weather.fastSide > 0 ? currentsColor : slackColor, blend * .65);
+        }
+        colors.push(color.r, color.g, color.b);
+        if (row < rings && column < lanes) {
+          const cell = offset + row * (lanes + 1) + column;
+          const next = cell + lanes + 1;
+          indices.push(cell, cell + 1, next, cell + 1, next + 1, next);
+        }
       }
     }
   }
@@ -99,7 +110,7 @@ const addWater = (scene: THREE.Scene, race: DuckRacePlan, course: DuckRiverCours
       if (feature.kind !== "current") continue;
       for (let piece = 0; piece < 5; piece += 1) {
         const progress = feature.start + (feature.end - feature.start) * (.65 + piece * .035);
-        const point = course.at(progress);
+        const point = course.at(progress, 0, feature.arm);
         const rock = riverMesh(scene, boulder, island, point.x, point.y + .013, point.z);
         rock.scale.set(.31 + Math.sin(piece * .72) * .16, .23 + Math.sin(piece * .74) * .31, .41);
         rock.rotation.y = piece * 2.4;
@@ -113,8 +124,8 @@ const addWater = (scene: THREE.Scene, race: DuckRacePlan, course: DuckRiverCours
       const speed = feature.kind === "rapid" ? 1.02 : lane * feature.fastSide > 0 ? .6 : .19;
       const local = THREE.MathUtils.euclideanModulo(offset + seconds * speed, 1);
       const progress = THREE.MathUtils.lerp(feature.start, feature.end, local);
-      const first = course.at(progress, lane);
-      const last = course.at(Math.min(feature.end, progress + length / course.length), lane + .027);
+      const first = course.at(progress, lane, feature.arm);
+      const last = course.at(Math.min(feature.end, progress + length / course.length), lane + .027, feature.arm);
       streaks.setXYZ(index * 2, first.x, first.y + .055, first.z);
       streaks.setXYZ(index * 2 + 1, last.x, last.y + .055, last.z);
     });
@@ -130,7 +141,7 @@ const shape = (frame: THREE.Object3D, material: THREE.Material, position: readon
 
 const addThreat = (scene: THREE.Scene, course: DuckRiverCourse, hazard: DuckHazard) => {
   const progress = duckHazardProgress(hazard) + (hazard.kind === "crocodile" ? 1.5 / course.length : 0);
-  const center = course.at(progress, hazard.lane);
+  const center = course.at(progress, hazard.lane, hazard.arm);
   const frame = riverFrame(scene, center);
   const span = center.width * hazard.reach;
   let jaw: THREE.Group | undefined;
@@ -255,14 +266,14 @@ const addDuckField = (scene: THREE.Scene, course: DuckRiverCourse, race: DuckRac
     let activeTag: { label: string; point: RiverPoint } | undefined;
     ring.visible = false;
     for (const [index, swimmer] of race.swimmers.entries()) {
-      const { progress, lane, speed } = duckSwimmerPosition(swimmer, elapsed);
+      const { progress, lane, speed, arm } = duckSwimmerPosition(swimmer, elapsed);
       const status = duckSwimmerStatus(swimmer, elapsed);
       const blend = THREE.MathUtils.smoothstep(elapsed, 0, 1040);
       const stagingLane = ((index % lanes) / (lanes - 1) - .5) * 1.56;
       const row = Math.floor(index / lanes);
       const park = status === "finished" ? .005 + .009 * Math.min(1, (elapsed - swimmer.endMs) / 850) : 0;
       const point = course.at(THREE.MathUtils.lerp(-(.51 + row * stagingDepth) / course.length, progress + park, blend),
-        THREE.MathUtils.lerp(stagingLane, lane, blend));
+        THREE.MathUtils.lerp(stagingLane, lane, blend), arm);
       const marked = swimmer.participant.id === highlightId;
       if (marked) {
         activeTag = { point, label: status === "out" ? `× ${swimmer.number}` : `#${swimmer.number}` };
@@ -313,6 +324,7 @@ const addDuckField = (scene: THREE.Scene, course: DuckRiverCourse, race: DuckRac
       tag.visible = Boolean(activeTag);
       if (activeTag) tag.position.set(activeTag.point.x, activeTag.point.y + 2.13, activeTag.point.z);
     }
+    return activeTag?.point;
   };
 };
 
@@ -323,17 +335,18 @@ export function createDuckRiverScene(canvas: HTMLCanvasElement, race: DuckRacePl
   renderer.toneMappingExposure = 1.22;
   const scene = new THREE.Scene();
   const palette = riverPalettes[race.layout];
+  const expanded = Boolean(race.forks);
   scene.background = new THREE.Color(palette.backdrop);
-  scene.fog = new THREE.Fog(palette.backdrop, 123, 222);
+  scene.fog = new THREE.Fog(palette.backdrop, expanded ? 174 : 123, expanded ? 330 : 222);
   scene.add(new THREE.HemisphereLight(0xe2eddf, 0x756a53, 1.47));
   const sun = new THREE.DirectionalLight(0xffe6c9, 2.58);
   sun.position.set(-35, 73, 23);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
-  sun.shadow.camera.left = -65;
-  sun.shadow.camera.right = 65;
-  sun.shadow.camera.top = 51;
-  sun.shadow.camera.bottom = -51;
+  sun.shadow.camera.left = expanded ? -126 : -65;
+  sun.shadow.camera.right = expanded ? 126 : 65;
+  sun.shadow.camera.top = expanded ? 90 : 51;
+  sun.shadow.camera.bottom = expanded ? -90 : -51;
   sun.shadow.normalBias = .09;
   scene.add(sun);
   renderer.shadowMap.enabled = race.swimmers.length <= 48;
@@ -342,30 +355,35 @@ export function createDuckRiverScene(canvas: HTMLCanvasElement, race: DuckRacePl
   renderer.shadowMap.needsUpdate = true;
   const terrain = addDuckLandscape(scene, course, race);
   const water = addWater(scene, race, course);
-  const hazards = race.features.filter((feature): feature is DuckHazard => !isDuckWaterway(feature)).map(feature => addThreat(scene, course, feature));
+  const hazards = getDuckRiverFeatures(race).filter((feature): feature is DuckHazard => !isDuckWaterway(feature)).map(feature => addThreat(scene, course, feature));
   for (const { frame } of hazards) frame.traverse(object => { if (object instanceof THREE.Mesh) object.castShadow = true; });
   const field = addDuckField(scene, course, race);
   const clashes = race.swimmers.flatMap(swimmer => swimmer.incidents.filter(incident => incident.kind === "caught" || incident.kind === "injured" || incident.kind === "turtle"));
 
-  const camera = new THREE.OrthographicCamera(-64, 64, 42, -42, .1, 240);
-  const view = new THREE.Vector3(-20, 74, 65);
+  const camera = new THREE.OrthographicCamera(-64, 64, 42, -42, .1, expanded ? 390 : 240);
+  const view = expanded ? new THREE.Vector3(-12, 130, 91) : new THREE.Vector3(-20, 74, 65);
   const target = new THREE.Vector3(0, 1.65 + course.drop * .27, 1.7);
+  const focusOffset = view.clone();
   view.add(target);
   camera.position.copy(view);
   camera.lookAt(target);
   const projected = new THREE.Vector3();
   const framing = new THREE.Box3();
   camera.updateMatrixWorld();
-  for (let index = 0; index <= 80; index += 1) {
+  for (const point of course.waterSamples) {
     for (const side of [-1, 1]) {
-      const point = course.at(index / 80, side * 1.21);
-      framing.expandByPoint(projected.set(point.x, point.y + .7, point.z).applyMatrix4(camera.matrixWorldInverse));
+      const edge = side * point.width * 1.21;
+      framing.expandByPoint(projected.set(point.x + point.nx * edge, point.y + .7, point.z + point.nz * edge).applyMatrix4(camera.matrixWorldInverse));
     }
   }
   const framingSize = framing.getSize(new THREE.Vector3());
   const frameCenter = framing.getCenter(new THREE.Vector3());
   camera.translateX(frameCenter.x);
   camera.translateY(frameCenter.y + 1.9);
+  const overviewPosition = camera.position.clone();
+  const focusPosition = new THREE.Vector3();
+  let wasClose = false;
+  let lastElapsed = 0;
 
   return {
     resize(width: number, height: number) {
@@ -379,7 +397,7 @@ export function createDuckRiverScene(canvas: HTMLCanvasElement, race: DuckRacePl
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, race.swimmers.length > 72 ? 1.3 : 1.65));
       renderer.setSize(width, height, false);
     },
-    render(elapsed: number, highlightId: string, reducedMotion: boolean) {
+    render(elapsed: number, highlightId: string, reducedMotion: boolean, close = false) {
       const time = reducedMotion ? 0 : elapsed / 1000;
       water(time);
       terrain.wheel.rotation.z = -time * .76;
@@ -388,11 +406,25 @@ export function createDuckRiverScene(canvas: HTMLCanvasElement, race: DuckRacePl
         if (!jaw && hazard.kind !== "turtle") continue;
         const incident = reducedMotion ? undefined : clashes.find(event => event.featureId === hazard.id && elapsed >= event.at - 260 && elapsed < event.at + 600);
         const intensity = incident ? Math.max(0, 1 - Math.abs(elapsed - incident.at) / (elapsed < incident.at ? 260 : 600)) : 0;
-        const animal = course.at(progress + (jaw ? (.008 - intensity * .0025) : .0014), hazard.lane + ((incident?.lane ?? hazard.lane) - hazard.lane) * intensity);
+        const animal = course.at(progress + (jaw ? (.008 - intensity * .0025) : .0014), hazard.lane + ((incident?.lane ?? hazard.lane) - hazard.lane) * intensity, hazard.arm);
         frame.position.set(animal.x, animal.y + Math.sin(time * 2.1 + progress * 30) * .06, animal.z);
         if (jaw) jaw.rotation.x = -intensity * .58;
       }
-      field(elapsed, highlightId, reducedMotion);
+      const focus = field(elapsed, highlightId, reducedMotion);
+      if (close && focus) {
+        focusPosition.set(focus.x, focus.y + .75, focus.z).add(focusOffset);
+        const blend = wasClose && !reducedMotion ? 1 - Math.exp(-Math.max(0, elapsed - lastElapsed) / 145) : 1;
+        camera.position.lerp(focusPosition, elapsed === lastElapsed ? 1 : blend);
+      } else {
+        camera.position.copy(overviewPosition);
+      }
+      const zoom = close && focus ? 2.05 : 1;
+      if (camera.zoom !== zoom) {
+        camera.zoom = zoom;
+        camera.updateProjectionMatrix();
+      }
+      wasClose = Boolean(close && focus);
+      lastElapsed = elapsed;
       renderer.render(scene, camera);
     },
     dispose() {

@@ -187,7 +187,7 @@ export interface MarbleMotionState {
   trackEventIntensity: number;
   recovering: boolean;
   recoveryPhase: number;
-  recoveryDrop: number;
+  recoveryLift: number;
   recoveryDirection: -1 | 1;
   radiusScale: number;
   finished: boolean;
@@ -273,14 +273,30 @@ export const marbleDifficultyConfig: Record<MarbleDifficulty, DifficultyConfig> 
 // the same map, including rounds created with the older UUID-only seeds.
 export const MARBLE_GEOMETRY_V3_PREFIX = "m3-";
 export const MARBLE_LOCAL_WEATHER_PREFIX = "m4-";
+export const MARBLE_COURSE_V5_PREFIX = "m5-";
 
-const hasLocalWeather = (seed: string) => seed.startsWith(MARBLE_LOCAL_WEATHER_PREFIX);
+const usesSteeperCourse = (seed: string) => seed.startsWith(MARBLE_COURSE_V5_PREFIX);
+const hasLocalWeather = (seed: string) => usesSteeperCourse(seed) || seed.startsWith(MARBLE_LOCAL_WEATHER_PREFIX);
 const hasRevisedGeometry = (seed: string) => hasLocalWeather(seed) || seed.startsWith(MARBLE_GEOMETRY_V3_PREFIX);
 const marbleGeometryV3 = {
   easy: { width: 92, height: 5.6, gradeVariation: 0.12 },
   medium: { width: 76, height: 12.5, gradeVariation: 0.5 },
   hard: { width: 62, height: 23, gradeVariation: 0.84 },
 };
+const marbleGeometryV5 = {
+  easy: marbleGeometryV3.easy,
+  medium: { width: 72, height: 14.8, gradeVariation: 0.62 },
+  hard: { width: 56, height: 27, gradeVariation: 1.02 },
+};
+
+const marbleCourseSettings = {
+  easy: marbleDifficultyConfig.easy,
+  medium: { ...marbleDifficultyConfig.medium, obstacleMin: 10, obstacleMax: 13, eventCount: 5, durationBaseMs: 31_000 },
+  hard: { ...marbleDifficultyConfig.hard, obstacleMin: 24, obstacleMax: 28, eventCount: 8, durationBaseMs: 52_000 },
+};
+
+const marbleSettingsFor = (seed: string, difficulty: MarbleDifficulty) =>
+  (usesSteeperCourse(seed) ? marbleCourseSettings : marbleDifficultyConfig)[difficulty];
 
 export const marbleTrackWidthMeters = (track: MarbleTrack) => track.trackWidth / 33;
 
@@ -424,7 +440,7 @@ export const createMarbleSeed = () => {
   if (typeof crypto === "undefined" || !("randomUUID" in crypto)) {
     throw new Error("Este equipo no ofrece una fuente criptográfica segura para Canicas.");
   }
-  return MARBLE_LOCAL_WEATHER_PREFIX + crypto.randomUUID();
+  return MARBLE_COURSE_V5_PREFIX + crypto.randomUUID();
 };
 
 interface ModuleGeometryDefinition {
@@ -591,9 +607,10 @@ export const generateMarbleTrack = (
   seed: string,
   difficulty: MarbleDifficulty = "medium",
 ): MarbleTrack => {
-  const config = marbleDifficultyConfig[difficulty];
+  const config = marbleSettingsFor(seed, difficulty);
   const localWeather = hasLocalWeather(seed);
-  const geometry = hasRevisedGeometry(seed) ? marbleGeometryV3[difficulty] : undefined;
+  const courseV5 = usesSteeperCourse(seed);
+  const geometry = courseV5 ? marbleGeometryV5[difficulty] : hasRevisedGeometry(seed) ? marbleGeometryV3[difficulty] : undefined;
   const trackWidth = geometry?.width ?? config.trackWidth;
   const random = seededRandom(`track-${difficulty}-${seed}`);
   const plans: SectionPlan[] = Array.from({ length: config.sectionCount }, (_, index) => {
@@ -776,7 +793,7 @@ export const generateMarbleTrack = (
     const progress = section.startProgress + span * (0.42 + random() * 0.18);
     const type = eventTypes[(index + (localWeather ? firstWeather : Math.floor(random() * eventTypes.length))) % eventTypes.length];
     const metadata = TRACK_EVENT_LIBRARY[type];
-    const halfWindow = localWeather ? Math.min(0.034, span * 0.31)
+    const halfWindow = localWeather ? Math.min(0.034, span * (courseV5 && difficulty !== "easy" ? 0.39 : 0.31))
       : difficulty === "easy" ? 0.027 : difficulty === "medium" ? 0.024 : 0.021;
     return {
       ...metadata,
@@ -851,7 +868,7 @@ export const prepareMarbleRace = (
 ): PreparedMarbleRace => {
   if (participants.length < 2) throw new Error("La carrera necesita al menos dos participantes.");
   const track = generateMarbleTrack(seed, difficulty);
-  const config = marbleDifficultyConfig[difficulty];
+  const config = marbleSettingsFor(seed, difficulty);
   const random = seededRandom(`racers-${difficulty}-${seed}-${participants.map((person) => person.id).join("|")}`);
   const drafts = participants.map((participant, index) => {
     const powerRoll = random();
@@ -984,8 +1001,9 @@ const createTrackMotionProfile = (track: MarbleTrack): TrackMotionProfile => {
   const progress = Array.from({ length: sampleCount }, (_, index) => index / (sampleCount - 1));
   const normalizedTime = [0];
   const revisedGeometry = hasRevisedGeometry(track.seed);
-  const curveBraking = revisedGeometry ? 0.14 + track.risk * 0.055 : 0.3;
-  const obstacleSpeed = revisedGeometry ? 0.96 - track.risk * 0.06 : 0.78;
+  const steeperCourse = usesSteeperCourse(track.seed) && track.difficulty !== "easy";
+  const curveBraking = steeperCourse ? 0.16 + track.risk * 0.076 : revisedGeometry ? 0.14 + track.risk * 0.055 : 0.3;
+  const obstacleSpeed = steeperCourse ? 0.95 - track.risk * 0.075 : revisedGeometry ? 0.96 - track.risk * 0.06 : 0.78;
   let accumulatedTime = 0;
   for (let index = 1; index < progress.length; index += 1) {
     const currentProgress = (progress[index - 1] + progress[index]) / 2;
@@ -1222,7 +1240,7 @@ export const getMarbleMotion = (
     trackEventIntensity: eventEnvelope,
     recovering,
     recoveryPhase,
-    recoveryDrop: recoveryArc * (1.15 + track.risk * 0.13),
+    recoveryLift: recoveryArc * (0.42 + track.risk * 0.045),
     recoveryDirection: racer.recoveryDirection,
     radiusScale,
     finished: raw >= 1,
@@ -1243,7 +1261,7 @@ export const getMarbleProgress = (racer: MarbleRacer, elapsedMs: number, track?:
     trackEventIntensity: 0,
     recovering: false,
     recoveryPhase: 0,
-    recoveryDrop: 0,
+    recoveryLift: 0,
     recoveryDirection: racer.recoveryDirection,
     radiusScale: 1,
     finished: raw >= 1,
@@ -1268,7 +1286,7 @@ export const getTrackPosition = (points: readonly TrackPoint[], progress: number
 };
 
 export const validateMarbleTrack = (track: MarbleTrack): TrackValidationResult => {
-  const config = marbleDifficultyConfig[track.difficulty];
+  const config = marbleSettingsFor(track.seed, track.difficulty);
   const inBounds = track.points.every((point) =>
     point.x >= 0.045 && point.x <= 0.955 && point.y >= 0.05 && point.y <= 0.95
     && Number.isFinite(point.elevation) && Number.isFinite(point.bank),

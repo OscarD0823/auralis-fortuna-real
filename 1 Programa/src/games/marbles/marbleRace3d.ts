@@ -47,7 +47,7 @@ interface MarbleSceneState {
   racers: THREE.InstancedMesh;
   racerRings: THREE.InstancedMesh;
   racerShadows: THREE.InstancedMesh;
-  racerGlow: THREE.Points;
+  racerLocators: THREE.Points;
   racerLabels: THREE.Sprite[];
   trackLabels: THREE.Sprite[];
   winnerLabel: THREE.Sprite | null;
@@ -237,19 +237,20 @@ const glassMaterial = (color: THREE.ColorRepresentation) => new THREE.MeshPhysic
   opacity: 0.6,
 });
 
-const createMarbleGlowTexture = () => {
+const createMarbleLocatorTexture = () => {
   const canvas = document.createElement("canvas");
   canvas.width = 64;
   canvas.height = 64;
   const context = canvas.getContext("2d");
   if (context) {
-    const gradient = context.createRadialGradient(32, 32, 1, 32, 32, 31);
-    gradient.addColorStop(0, "rgba(255,255,255,1)");
-    gradient.addColorStop(0.28, "rgba(255,255,255,.82)");
-    gradient.addColorStop(0.62, "rgba(255,255,255,.28)");
-    gradient.addColorStop(1, "rgba(255,255,255,0)");
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, 64, 64);
+    context.beginPath();
+    context.arc(32, 32, 21, 0, Math.PI * 2);
+    context.lineWidth = 14;
+    context.strokeStyle = "#101820";
+    context.stroke();
+    context.lineWidth = 7;
+    context.strokeStyle = "#ffffff";
+    context.stroke();
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -1507,6 +1508,7 @@ const buildScene = (renderer: THREE.WebGLRenderer, race: PreparedMarbleRace, key
   });
   const racers = new THREE.InstancedMesh(new THREE.SphereGeometry(1, sphereDetail[0], sphereDetail[1]), marbleMaterial, count);
   racers.name = "SM_MarbleRacers";
+  racers.frustumCulled = false;
   racers.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   racers.castShadow = false;
   // Keep participant colors readable beneath bridges; track shadows stay enabled.
@@ -1552,28 +1554,29 @@ const buildScene = (renderer: THREE.WebGLRenderer, race: PreparedMarbleRace, key
   racerRings.renderOrder = 4;
   scene.add(racerRings);
 
-  const glowGeometry = new THREE.BufferGeometry();
-  glowGeometry.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(count * 3), 3));
-  glowGeometry.setAttribute("color", new THREE.Float32BufferAttribute(
+  const locatorGeometry = new THREE.BufferGeometry();
+  locatorGeometry.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  locatorGeometry.setAttribute("color", new THREE.Float32BufferAttribute(
     race.racers.flatMap((racer) => {
       const color = new THREE.Color(racer.accent);
       return [color.r, color.g, color.b];
     }),
     3,
   ));
-  const racerGlow = new THREE.Points(glowGeometry, new THREE.PointsMaterial({
-    size: count > 150 ? 0.28 : count > 90 ? 0.31 : count > 48 ? 0.36 : 0.43,
-    map: createMarbleGlowTexture(),
+  const racerLocators = new THREE.Points(locatorGeometry, new THREE.PointsMaterial({
+    size: count > 100 ? 5 : count > 32 ? 6 : 8,
+    map: createMarbleLocatorTexture(),
     vertexColors: true,
     transparent: true,
-    opacity: count > 100 ? 0.68 : 0.28,
+    depthTest: false,
     depthWrite: false,
     alphaTest: 0.015,
-    blending: THREE.AdditiveBlending,
-    sizeAttenuation: true,
+    sizeAttenuation: false,
+    toneMapped: false,
   }));
-  racerGlow.renderOrder = 5;
-  scene.add(racerGlow);
+  racerLocators.frustumCulled = false;
+  racerLocators.renderOrder = 20;
+  scene.add(racerLocators);
 
   const racerLabels = count <= 18
     ? race.racers.map((racer) => {
@@ -1655,7 +1658,7 @@ const buildScene = (renderer: THREE.WebGLRenderer, race: PreparedMarbleRace, key
     racers,
     racerRings,
     racerShadows,
-    racerGlow,
+    racerLocators,
     racerLabels,
     trackLabels,
     winnerLabel,
@@ -1844,19 +1847,22 @@ const updateRacers = (
   const launchBlend = phase === "ready" ? 0 : Math.min(1, raceElapsed / 900);
   const smoothLaunch = launchBlend * launchBlend * (3 - 2 * launchBlend);
   const selectedIndex = race.racers.findIndex((racer) => racer.id === race.selected.id);
-  const laneSpread = marbleTrackWidthMeters(race.track) * 0.29;
-  const glowPositions = state.racerGlow.geometry.getAttribute("position") as THREE.BufferAttribute;
+  const trackWidth = marbleTrackWidthMeters(race.track);
+  const laneSpread = trackWidth * 0.29;
+  const locatorPositions = state.racerLocators.geometry.getAttribute("position") as THREE.BufferAttribute;
 
   race.racers.forEach((racer, index) => {
     const marbleState = getMarbleMotion(racer, race.track, raceElapsed);
     const trackPoint = sampleWorldPoint(state.trackSamples, marbleState.progress, state.motionPoint);
-    const laneOffset = racer.lane * laneSpread + marbleState.lateralImpulse * 0.22;
     const row = Math.floor(index / columns);
     const column = index % columns;
     const radius = baseRadius * marbleState.radiusScale;
+    const laneLimit = Math.max(0.12, trackWidth / 2 - radius - 0.07) + marbleState.recoveryLift * 0.83;
+    const laneOffset = THREE.MathUtils.clamp(racer.lane * laneSpread + marbleState.lateralImpulse * 0.22, -laneLimit, laneLimit);
+    const lift = Math.max(0, marbleState.verticalOffset + marbleState.recoveryLift);
     const racingPosition = state.positionVector.copy(trackPoint.position)
       .addScaledVector(trackPoint.normal, laneOffset)
-      .addScaledVector(trackPoint.up, radius + 0.17 + marbleState.verticalOffset - marbleState.recoveryDrop);
+      .addScaledVector(trackPoint.up, radius + 0.17 + lift);
     const stagingPosition = state.stagingVector.copy(start.position)
       .addScaledVector(start.normal, (column - (columns - 1) / 2) * spacing)
       .addScaledVector(start.tangent, -(row + 0.75) * spacing)
@@ -1867,11 +1873,11 @@ const updateRacers = (
     scale.setScalar(radius);
     matrix.compose(stagingPosition, quaternion, scale);
     state.racers.setMatrixAt(index, matrix);
-    const shadowScale = radius * 1.38 * THREE.MathUtils.clamp(1 - marbleState.verticalOffset * 1.8, 0.42, 1);
+    const shadowScale = radius * 1.38 * THREE.MathUtils.clamp(1 - lift * 1.8, 0.42, 1);
     quaternion.setFromUnitVectors(Z_AXIS, trackPoint.up);
     const contactPosition = state.labelVector.copy(stagingPosition).addScaledVector(
       trackPoint.up,
-      -(radius + 0.158 + marbleState.verticalOffset * smoothLaunch),
+      -(radius + 0.158 + lift * smoothLaunch),
     );
     matrix.compose(
       contactPosition,
@@ -1885,7 +1891,7 @@ const updateRacers = (
       scale.setScalar(radius * (count > 100 ? 1.42 : 1.62)),
     );
     state.racerRings.setMatrixAt(index, matrix);
-    glowPositions.setXYZ(index, stagingPosition.x, stagingPosition.y, stagingPosition.z);
+    locatorPositions.setXYZ(index, stagingPosition.x, stagingPosition.y, stagingPosition.z);
     if (state.racerLabels[index]) {
       state.racerLabels[index].position.copy(
         state.labelVector.copy(stagingPosition).addScaledVector(trackPoint.up, radius + 0.42),
@@ -1923,7 +1929,7 @@ const updateRacers = (
   state.racerRings.instanceMatrix.needsUpdate = true;
   state.racerShadows.instanceMatrix.needsUpdate = true;
   state.winnerCrowns.instanceMatrix.needsUpdate = true;
-  glowPositions.needsUpdate = true;
+  locatorPositions.needsUpdate = true;
 };
 
 export const drawMarbleRace3D = (
@@ -2159,7 +2165,7 @@ export const drawMarbleRace3D = (
       state.followBeacon.quaternion.copy(state.followCamera.quaternion);
       state.racerRings.visible = false;
       state.racerShadows.visible = false;
-      state.racerGlow.visible = false;
+      state.racerLocators.visible = false;
       // Names remain in the HUD: perspective sprites can fill the screen at close range.
       state.racerLabels.forEach((label) => { label.visible = false; });
       state.selectedRing.visible = followCameraStyle !== "onboard";
@@ -2188,7 +2194,7 @@ export const drawMarbleRace3D = (
     } else {
       state.racerRings.visible = true;
       state.racerShadows.visible = true;
-      state.racerGlow.visible = true;
+      state.racerLocators.visible = true;
       state.followBeacon.visible = false;
       if (phase !== "finished") state.selectedRing.visible = false;
       state.activeFollowRacerId = null;

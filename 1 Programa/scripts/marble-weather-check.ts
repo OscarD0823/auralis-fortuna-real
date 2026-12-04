@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { prepareMarbleRace, getMarbleMotion, createMarbleSeed, MARBLE_LOCAL_WEATHER_PREFIX } from "../src/games/marbles/marbleRaceEngine.ts";
+import { prepareMarbleRace, getMarbleMotion, createMarbleSeed, MARBLE_COURSE_V5_PREFIX, MARBLE_LOCAL_WEATHER_PREFIX, validateMarbleTrack } from "../src/games/marbles/marbleRaceEngine.ts";
 import { activeMarbleWeather, marbleWeatherAtProgress, marbleWeatherEnvelope, marbleWeatherTime } from "../src/games/marbles/marbleWeather.ts";
 
 let schedules = 0, samples = 0;
@@ -46,12 +46,12 @@ for (const difficulty of ["easy", "medium", "hard"] as const) for (const count o
   schedules++;
 }
 
-assert.ok(createMarbleSeed().startsWith(MARBLE_LOCAL_WEATHER_PREFIX));
+assert.ok(createMarbleSeed().startsWith(MARBLE_COURSE_V5_PREFIX));
 let independentZones = 0;
-for (const difficulty of ["easy", "medium", "hard"] as const) {
+for (const prefix of [MARBLE_LOCAL_WEATHER_PREFIX, MARBLE_COURSE_V5_PREFIX]) for (const difficulty of ["easy", "medium", "hard"] as const) {
   for (let seed = 0; seed < 8; seed += 1) {
     const people = Array.from({ length: 9 }, (_, index) => ({ id: `local-${index}`, name: `Canica ${index}`, color: "#eee" }));
-    const race = prepareMarbleRace(people, "direct", `m4-weather-${seed}`, difficulty);
+    const race = prepareMarbleRace(people, "direct", `${prefix}weather-${seed}`, difficulty);
     const events = race.track.events;
     assert.ok(events.every(event => event.type !== "quake" && event.startsAtMs === undefined));
     assert.ok(events.every(event => event.type !== "river" || event.flowDirection === -1 || event.flowDirection === 1));
@@ -68,6 +68,19 @@ for (const difficulty of ["easy", "medium", "hard"] as const) {
     }
     assert.equal(crossed.size, events.length, "Cada tramo debe afectar de forma independiente a las canicas que lo cruzan.");
     independentZones += crossed.size;
+  }
+}
+const people = [{ id: "a", name: "Ana", color: "#fff" }, { id: "b", name: "Bruno", color: "#eee" }];
+for (let index = 0; index < 24; index += 1) {
+  const [easy, medium, hard] = (["easy", "medium", "hard"] as const)
+    .map(difficulty => prepareMarbleRace(people, "direct", `${MARBLE_COURSE_V5_PREFIX}grade-${index}`, difficulty));
+  for (const [from, to] of [[easy, medium], [medium, hard]]) {
+    assert.ok(validateMarbleTrack(to.track).valid);
+    assert.ok(to.track.trackWidth + 12 < from.track.trackWidth);
+    assert.ok(to.track.points[0].elevation! > from.track.points[0].elevation! + 8);
+    assert.ok(to.track.obstacles.length >= from.track.obstacles.length + 7);
+    assert.ok(to.track.events.length > from.track.events.length);
+    assert.ok(to.selected.durationMs > from.selected.durationMs + 9_000);
   }
 }
 console.log(JSON.stringify({ legacyWeatherSchedules: schedules, continuousTimeSamples: samples, independentZones, newQuakes: false, frameIndependent: true }));

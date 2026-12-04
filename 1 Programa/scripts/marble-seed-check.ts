@@ -179,7 +179,7 @@ const verifyMotionContracts = () => {
     };
     let previousRecovery = getMarbleMotion(recoveryRacer, track, 0);
     let sawRecovery = false;
-    let sawVisibleDrop = false;
+    let sawVisibleLift = false;
     let sawReturnNearStart = false;
     for (let sample = 1; sample <= motionSamples; sample += 1) {
       const motion = getMarbleMotion(recoveryRacer, track, recoveryDurationMs * sample / motionSamples);
@@ -187,7 +187,7 @@ const verifyMotionContracts = () => {
       if (motion.recovering) {
         sawRecovery = true;
         recoverySamples += 1;
-        if (motion.recoveryDrop > 0.25 && Math.abs(motion.lateralImpulse) > 1) sawVisibleDrop = true;
+        if (motion.recoveryLift > 0.25 && Math.abs(motion.lateralImpulse) > 1) sawVisibleLift = true;
       }
       if (sawRecovery && motion.progress < 0.035) sawReturnNearStart = true;
       if (Math.abs(delta) > maximumContinuousStep) {
@@ -197,8 +197,8 @@ const verifyMotionContracts = () => {
       previousRecovery = motion;
     }
     const recoveryFinish = getMarbleMotion(recoveryRacer, track, recoveryDurationMs);
-    if (!sawRecovery || !sawVisibleDrop || !sawReturnNearStart || !recoveryFinish.finished || recoveryFinish.progress !== 1) {
-      failures.push(`${difficulty}/rescate: no completó caída visible, retorno al inicio y llegada final.`);
+    if (!sawRecovery || !sawVisibleLift || !sawReturnNearStart || !recoveryFinish.finished || recoveryFinish.progress !== 1) {
+      failures.push(`${difficulty}/rescate: faltó el arco de rescate visible, el retorno al inicio o la llegada final.`);
     }
     checkedScenarios += 1;
   });
