@@ -1,8 +1,8 @@
 # Fortuna Real
 
-Aplicación de escritorio y web instalable para sorteos mediante ruleta, cartas,
-canicas y Patos Retro, con selección sin repeticiones, ganador directo y
-modo eliminación.
+Aplicación de escritorio y web instalable para sorteos mediante Ruleta, Cartas,
+Canicas, Patos Retro y Carrera de Patos. Incluye ganador directo sin repetir
+ganadores y modo eliminación.
 
 Pinball está retirado definitivamente de los juegos disponibles. Sus resultados antiguos se conservan.
 
@@ -13,7 +13,7 @@ Puedes jugar allí, pulsar **Instalar web** en un navegador compatible o elegir
 **Descargar para PC** para ir al [instalador estable](https://github.com/OscarD0823/auralis-fortuna-real/releases/latest).
 No son la misma instalación: la web no incluye Daniela High y no comparte el historial con Windows.
 
-La versión **1.0.13** se distribuye para Windows y la web. En el programa de PC,
+Fortuna Real se distribuye para Windows y la web. En el programa de PC,
 el autor aparece junto al nombre y el inicio incluye **Usar versión web**, que abre
 la página oficial. En la página, **Descargar para PC** lleva al instalador firmado
 publicado en GitHub Releases.
@@ -133,24 +133,27 @@ Se pausa con su botón, al colocar el cursor encima o al enfocarla con el teclad
 **Modo juego** cambia la paleta y el nombre a **Zona de Juegos**, conservando el
 logo. Es solo una apariencia alternativa: no oculta ni borra registros.
 
-## Canicas y bosque de Patos (BETA)
+## Canicas y los juegos de patos (beta)
 
 Las canicas generan tres familias: **Cañón sinuoso**, **Espiral descendente** y
 **Trébol de circuitos**. En mapas nuevos, puedes comparar la misma familia al cambiar
 la dificultad. Fácil ofrece una pista de 2,8 m de ancho, curvas abiertas y 5,6 m de
 desnivel. Media combina un ancho de 2,3 m con 12,5 m de desnivel y más obstáculos.
 Difícil usa tramos de 1,9 m, curvas cerradas y 23 m de desnivel. El panel muestra
-la longitud del recorrido. Hielo, río, tornado y temblor afectan el avance de las
-canicas y se anuncian sobre la pista.
+la longitud del recorrido. El hielo, el río y el tornado afectan el avance de las
+canicas al cruzar los tramos señalizados.
 
 La carrera abre en una vista general fija. Puedes seguir a una canica con las
 cámaras Persecución, A bordo, Lateral y Aérea, o activar AUTO para seguir la
 posición que decide la ronda.
 
-Patos permite bandadas de hasta cinco objetivos, además de prácticas de uno o dos.
-Algunos vuelan; otros asoman entre árboles y pasto y vuelven a ocultarse. Un pato
-completamente oculto no se puede disparar; las hojas y los troncos bloquean los
-tiros. Cada acierto provoca la salida colectiva antes de la siguiente tanda.
+En **Patos Retro**, todos los patos supervivientes salen juntos. Los árboles, el
+pasto y los troncos bloquean los tiros y cada acierto provoca una salida colectiva.
+
+En **Carrera de Patos**, los patos nadan por meandros, canales angostos o remansos.
+La corriente y los obstáculos cambian su velocidad. Los cocodrilos pueden sacarlos
+de la carrera o dejarlos heridos. Puedes seguir un pato en el mapa y consultar sus
+incidentes durante la ronda.
 
 ## Crear el instalador
 
@@ -322,13 +325,34 @@ salga de él.
 <!-- VERSION-HISTORY:START -->
 ## Historial de cambios
 
-Versión actual del código: **1.1.3**. También disponible desde **Novedades** dentro del programa, sin conexión.
+Versión actual del código: **1.1.4**. También disponible desde **Novedades** dentro del programa, sin conexión.
 
 Los cambios se resumen por función; los enlaces llevan al registro original. Las fechas de Releases usan el día de publicación en Colombia. Las versiones sin un Release conservado lo indican expresamente.
 
-### 1.1.2 → 1.1.3 — Canicas con cámara fija y pistas más exigentes
+### 1.1.3 → 1.1.4 — Carrera de Patos y clima por tramos en Canicas
 
 Fecha: 2026-12-03. Versión actual del código.
+
+Carrera de Patos se incorpora al menú de Fortuna Real como juego en beta.
+
+#### Carrera de Patos
+
+- Cada participante tiene un pato que nada por uno de tres tipos de río. Las corrientes aceleran o frenan, y los troncos, piedras y tortugas pueden desviarlo.
+- El cocodrilo puede sacar al pato de la carrera. Si escapa herido, sigue nadando más lento durante el resto del recorrido.
+- Elige un pato para localizarlo en el río y consultar sus incidentes. Están disponibles Ganador directo y Eliminación, con clasificación y recuperación de la ronda.
+
+#### Canicas 3D
+
+- Las carreras nuevas tienen tramos señalizados de hielo, río y tornado. El hielo provoca derrapes, la corriente empuja de lado y el tornado levanta las canicas que pasan por su zona.
+- Se retiró el temblor de las pistas nuevas. Las canicas tienen reflejos más suaves y el tablero anuncia el efecto que alcanza a la canica que estás siguiendo.
+
+#### Actualización
+
+- Fortuna Real 1.1.3 para Windows puede instalar esta actualización desde la aplicación. La versión web se actualiza al volver a abrirla después de cerrar sus ventanas.
+
+### 1.1.2 → 1.1.3 — Canicas con cámara fija y pistas más exigentes
+
+Fecha: 2026-12-03.
 
 Mejoras de Canicas 3D en las carreras nuevas y en la presentación de rondas recuperadas.
 

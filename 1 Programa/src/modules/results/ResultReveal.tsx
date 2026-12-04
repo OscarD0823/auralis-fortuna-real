@@ -20,6 +20,7 @@ export function ResultReveal({
   const isMarbleGame = result.game === "marbles";
   const isPinballGame = result.game === "pinball";
   const isDuckGame = result.game === "ducks";
+  const isDuckRace = result.game === "duck-race";
   const parityLabel = result.parity === "even" ? "PAR" : "IMPAR";
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const primaryActionRef = useRef<HTMLButtonElement | null>(null);
@@ -114,7 +115,7 @@ export function ResultReveal({
           </div>
         ) : (
           <div className="reveal-icon">
-            {isQualifiedRound || isParitySelection ? <Binary size={50} /> : isCardGame ? <Layers3 size={48} /> : isPinballGame ? <Gamepad2 size={48} /> : isMarbleGame ? <Gem size={48} /> : isDuckGame ? <Bird size={48} /> : <Target size={48} />}
+            {isQualifiedRound || isParitySelection ? <Binary size={50} /> : isCardGame ? <Layers3 size={48} /> : isPinballGame ? <Gamepad2 size={48} /> : isMarbleGame ? <Gem size={48} /> : isDuckGame || isDuckRace ? <Bird size={48} /> : <Target size={48} />}
           </div>
         )}
 
@@ -159,7 +160,7 @@ export function ResultReveal({
                   ? `ÚLTIMO PATO EN PIE · ${result.selectionLabel?.toUpperCase() || "SUPERVIVIENTE"}`
                   : result.selectedParticipantName
                   ? `GANADOR TRAS SALIR ${result.selectedParticipantName.toUpperCase()}`
-                  : (isMarbleGame || isPinballGame) && result.selectionLabel
+                  : (isMarbleGame || isPinballGame || isDuckRace) && result.selectionLabel
                     ? `${result.selectionLabel.toUpperCase()} · TENEMOS GANADOR`
                     : "TENEMOS GANADOR"
                 : isCardGame
@@ -168,6 +169,8 @@ export function ResultReveal({
                     ? `${(result.selectionLabel || `PELOTA ${result.landedNumber}`).toUpperCase()} · PINBALL FINALIZADO`
                   : isMarbleGame
                     ? `${(result.selectionLabel || `CANICA ${result.landedNumber}`).toUpperCase()} · CARRERA FINALIZADA`
+                    : isDuckRace
+                      ? (result.selectionLabel || `Pato ${result.landedNumber}`).toUpperCase()
                   : `NÚMERO ${result.landedNumber} · SALE DE LA RULETA`}
             </span>
             <h2 id={titleId}>{result.participantName}</h2>
@@ -184,6 +187,8 @@ export function ResultReveal({
                     ? "Su pelota activó el resultado sellado y el nombre queda eliminado. La próxima ronda tendrá un compromiso completamente nuevo."
                   : isMarbleGame
                     ? "Su canica cruzó de última y el nombre queda marcado como eliminado. La próxima ronda tendrá una pista nueva."
+                    : isDuckRace
+                      ? "Su pato quedó en la última posición de la clasificación. Su nombre queda eliminado para la siguiente ronda."
                   : "Su casilla desaparece de la ruleta y el nombre queda marcado como eliminado."}
             </p>
           </>

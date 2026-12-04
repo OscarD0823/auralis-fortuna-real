@@ -36,6 +36,7 @@ const gameLabels: Record<GameId, string> = {
   pinball: "Pinball",
   marbles: "Canicas",
   ducks: "Patos",
+  "duck-race": "Carrera de Patos",
 };
 
 const formatAwardDate = (value: string, includeTime = false) => {
@@ -55,7 +56,7 @@ const AwardGameIcon = ({ game, size = 12 }: { game: GameId; size?: number }) => 
     ? <Gamepad2 size={size} />
     : game === "marbles"
       ? <Gem size={size} />
-      : game === "ducks"
+      : game === "ducks" || game === "duck-race"
         ? <Bird size={size} />
       : <CircleDot size={size} />;
 

@@ -3,6 +3,10 @@
 .marble-weather-notice strong { font-size: 13px; }
 .marble-weather-notice span { color: #b8d6df; font-size: 12px; }
 .marble-weather-notice svg { flex: 0 0 auto; }
+.marble-weather-notice.is-active[data-weather="freeze"] { border-color: #9bbbc9; background: #182c38; color: #e4f4fa; }
+.marble-weather-notice.is-active[data-weather="river"] { border-color: #639fae; background: #102b31; }
+.marble-weather-notice.is-active[data-weather="tornado"] { border-color: #c5a67d; background: #35291f; color: #ffebce; }
+.marble-weather-notice.is-active[data-weather="tornado"] span { color: #e8d1b6; }
 .marble-weather-notice.is-warning { background: #302719; border-color: #a48447; color: #ffe0a5; }
 
 @media (max-width: 720px) {

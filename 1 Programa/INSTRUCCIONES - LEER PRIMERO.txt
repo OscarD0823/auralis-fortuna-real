@@ -68,8 +68,8 @@ estas prácticas no se guardan ni cambian tu sorteo real.
    Después pulsa “Agregar nombres”. Se omiten los nombres repetidos.
    Con diez nombres o más aparece un buscador para localizar y retirar rápidamente
    a una persona sin cambiar su número original.
-2. Selecciona Ruleta, Cartas, Canicas 3D o Patos Retro.
-   Canicas y Patos están en BETA. Pinball está desactivado mientras se mejora.
+2. Selecciona Ruleta, Cartas, Canicas 3D, Patos Retro o Carrera de Patos.
+   Canicas, Patos Retro y Carrera de Patos están en beta. Pinball está desactivado.
 3. Elige Ganador directo o Eliminación.
 4. Escribe el premio.
 5. Cuando los tres indicadores estén verdes, pulsa “Entrar a” tu juego.
@@ -129,9 +129,9 @@ La mesa admite listas de 2 a 200 participantes.
 - Elige Primero o Último antes de iniciar. Esa posición determina quién gana
   en Ganador directo o quién sale en Eliminación.
 - Fácil, Media y Difícil cambian el ancho, las curvas, los descensos y los obstáculos.
-- Los niveles tienen más de 30 cm libres entre terrazas independientes; las
-  rampas las conectan de forma continua. Hielo, río, tornado y temblor alteran
-  velocidad y desplazamiento de las pelotas.
+- Los niveles tienen más de 30 cm libres entre terrazas independientes y las
+  rampas las conectan de forma continua. El hielo reduce el agarre, el río
+  empuja de lado y el tornado levanta las canicas dentro de su tramo.
 - La pista se genera de nuevo para cada ronda.
 - La carrera abre en vista general fija. Puedes activar AUTO para seguir
   la posición que decide la ronda.
@@ -164,6 +164,18 @@ La mesa admite listas de 2 a 200 participantes.
   exacto se muestra junto a los controles de la bandada.
 
 
+8.1 CARRERA DE PATOS
+
+- Cada participante tiene un pato. Pulsa Iniciar carrera para soltar el grupo.
+- El río puede tener meandros, un canal angosto o un remanso. Elige un pato
+  en el selector para destacarlo en el río y ver sus incidentes.
+- La espuma clara señala la corriente rápida. El otro carril reduce la velocidad.
+- Los troncos, las piedras y las tortugas desvían a los patos que pasan cerca.
+- Un cocodrilo puede sacar a un pato de la carrera. Si escapa herido, nada más lento.
+- En Ganador directo, el primer pato que cruza la meta gana. En Eliminación,
+  el último puesto de la clasificación sale de la partida cada ronda.
+
+
 9. COMPROMISO, DURACIÓN Y CANCELACIÓN
 
 - Antes de iniciar Eliminación se muestra una estimación de duración.
@@ -171,10 +183,9 @@ La mesa admite listas de 2 a 200 participantes.
 - Para cancelarla debes confirmar la acción y escribir un motivo. La aplicación
   guarda sesión, participantes, fecha, juego, compromiso pendiente y motivo en
   el registro local de auditoría.
-- Si la aplicación se cierra durante una ronda, al volver Ruleta conserva la
-  persona elegida y Cartas, Pinball, Canicas y Patos reconstruyen asignación,
-  distribución, pista u orden desde la semilla comprometida. No toman una
-  decisión nueva.
+- Si la aplicación se cierra durante una ronda, al volver se reconstruye el
+  resultado a partir del compromiso guardado. Carrera de Patos reconstruye
+  también el río y lo que le ocurrió a cada pato.
 
 
 10. GANADORES, PREMIOS Y SONIDO

@@ -51,6 +51,8 @@ import type {
 } from "./core/types";
 import { CardGame } from "./games/cards/CardGame";
 import { prepareCardRound, type CardAssignment } from "./games/cards/cardDeck";
+import { DuckRace } from "./games/duck-race/DuckRace";
+import { prepareDuckRace } from "./games/duck-race/duckRaceEngine";
 import { DuckHunt } from "./games/ducks/DuckHunt";
 import { duckStartingLivesFromSeed } from "./games/ducks/duckCommitment";
 import type { DuckContestant } from "./games/ducks/duckHuntEngine";
@@ -107,6 +109,7 @@ const estimatedEliminationSeconds: Record<GameId, number> = {
   pinball: 12,
   marbles: 17,
   ducks: 8,
+  "duck-race": 30,
 };
 
 const formatEstimatedDuration = (
@@ -137,7 +140,7 @@ const numberParity = (number: number): Parity =>
 
 const tutorialSeenKey = (tutorialId: TutorialId) => `fortuna-real-tutorial-v2-${tutorialId}`;
 
-type ActiveScreen = "setup" | "roulette" | "cards" | "pinball" | "marbles" | "ducks";
+type ActiveScreen = "setup" | GameId;
 
 function App() {
   const [neutralMode, setNeutralMode] = useState(() => localStorage.getItem("fortuna-real-appearance") === "play");
@@ -151,7 +154,7 @@ function App() {
   const [showSplash, setShowSplash] = useState(true);
   const [screen, setScreen] = useState<ActiveScreen>("setup");
   const [cardRoundKey, setCardRoundKey] = useState(0);
-  const [marbleRoundKey, setMarbleRoundKey] = useState(0);
+  const [raceRoundKey, setRaceRoundKey] = useState(0);
   const [duckRoundKey, setDuckRoundKey] = useState(0);
   const [activeTutorial, setActiveTutorial] = useState<TutorialId | null>(null);
   const [demoGame, setDemoGame] = useState<GameId | null>(null);
@@ -246,6 +249,7 @@ function App() {
   const latestResult = currentResult ?? history[0] ?? null;
   const sessionWinner =
     mode === "direct" ? null : history.find((result) => result.kind === "winner") ?? null;
+  const duckRaceWinner = screen === "duck-race" ? resolveFinalWinner(sessionWinner, latestResult, activeParticipants.length) : null;
   const sessionCommitted = activeSession?.status === "committed";
   const roundLocked = roundAnimating || sessionCommitted;
 
@@ -311,7 +315,7 @@ function App() {
     setCurrentResult(null);
     setSpinRequest(null);
     setCardRoundKey((key) => key + 1);
-    setMarbleRoundKey((key) => key + 1);
+    setRaceRoundKey((key) => key + 1);
     setDuckRoundKey((key) => key + 1);
     setScreen(activeSession?.status === "committed" ? activeSession.game : game);
     fortunaAudio.playEnterGame();
@@ -401,7 +405,7 @@ function App() {
     }, 170);
   }, [recordSelection]);
 
-  const finishMarbleSelection = useCallback((racer: MarbleRacer, label: string, standings?: readonly GameStanding[]) => {
+  const finishRaceSelection = useCallback((racer: { participant: Participant; number: number }, label: string, standings?: readonly GameStanding[]) => {
     const result = recordSelection(racer.participant.id, racer.number, label, standings);
     setRoundAnimating(false);
     setCurrentResult(result);
@@ -430,7 +434,7 @@ function App() {
   const closeCurrentResult = () => {
     setCurrentResult(null);
     if (screen === "cards") setCardRoundKey((key) => key + 1);
-    if (screen === "marbles") setMarbleRoundKey((key) => key + 1);
+    if (screen === "marbles" || screen === "duck-race") setRaceRoundKey((key) => key + 1);
     if (screen === "ducks") setDuckRoundKey((key) => key + 1);
   };
 
@@ -441,7 +445,7 @@ function App() {
     fortunaAudio.playClick();
     setCurrentResult(null);
     setCardRoundKey((key) => key + 1);
-    setMarbleRoundKey((key) => key + 1);
+    setRaceRoundKey((key) => key + 1);
     setDuckRoundKey((key) => key + 1);
   };
 
@@ -452,7 +456,7 @@ function App() {
     setCurrentResult(null);
     setSpinRequest(null);
     setCardRoundKey((key) => key + 1);
-    setMarbleRoundKey((key) => key + 1);
+    setRaceRoundKey((key) => key + 1);
     setDuckRoundKey((key) => key + 1);
   };
 
@@ -511,6 +515,11 @@ function App() {
       prepared.selected.number,
     );
   }, [activeParticipants, commitSeededSession, marbleDifficulty, marbleFinishRule, mode, previousWinnerIds]);
+
+  const commitDuckRaceSession = useCallback((seed: string) => {
+    const { commitmentId, selected } = prepareDuckRace(activeParticipants, mode, seed);
+    commitSeededSession(seed, commitmentId, selected.participant.id, selected.number);
+  }, [activeParticipants, commitSeededSession, mode]);
 
   const commitDuckSession = useCallback((commitmentId: string, seed: string, survivorId: string) => {
     ensureSession();
@@ -668,7 +677,7 @@ function App() {
           <section className="panel game-maintenance"><h1>Pinball ha sido retirado</h1><p>Los resultados antiguos se conservan. Cancela la sesión pendiente para elegir otro juego.</p><button className="start-button" type="button" onClick={returnToSetup}>Volver al inicio</button></section>
         ) : screen === "marbles" ? (
           <MarblesScreen
-            key={marbleRoundKey}
+            key={raceRoundKey}
             participants={participants}
             activeParticipants={activeParticipants}
             blockedWinnerIds={blockedWinnerIds}
@@ -684,7 +693,7 @@ function App() {
             previousWinnerIds={previousWinnerIds}
             onCommit={commitMarbleSession}
             initialSeed={activeSession?.game === "marbles" ? activeSession.roundCommitment?.seed : undefined}
-            onFinish={finishMarbleSelection}
+            onFinish={finishRaceSelection}
             onDifficultyChange={(difficulty) => {
               if (!roundLocked) setMarbleDifficulty(difficulty);
             }}
@@ -694,6 +703,28 @@ function App() {
             onRestart={restartSession}
             restartDisabled={roundLocked}
           />
+        ) : screen === "duck-race" ? (
+          <section className="duck-race">
+            <div className="stage-heading casino-stage-heading duck-race__heading">
+              <div>
+                <span className="eyebrow">BETA · {modeLabels[mode]} · RONDA {roundNumber}</span>
+                <h1>Carrera de Patos</h1>
+              </div>
+              {prize && <div className="compact-prize"><Trophy size={19} /><strong>{prize}</strong></div>}
+            </div>
+            {duckRaceWinner || activeParticipants.length < 2 ? (
+              <div className="panel duck-race__final">
+                {duckRaceWinner ? <><p>Ganador final</p><h2>{duckRaceWinner.participantName}</h2></> : <p>Se necesitan al menos dos participantes habilitados.</p>}
+                <button className="text-button" type="button" onClick={restartSession} disabled={roundLocked}>
+                  <RotateCcw size={15} /> Reiniciar con los habilitados
+                </button>
+              </div>
+            ) : (
+              <DuckRace key={raceRoundKey} participants={activeParticipants} mode={mode}
+                initialSeed={activeSession?.game === "duck-race" ? activeSession.roundCommitment?.seed : undefined}
+                onCommit={commitDuckRaceSession} onFinish={finishRaceSelection} onRestart={restartSession} restartDisabled={roundLocked} />
+            )}
+          </section>
         ) : (
           <DucksScreen
             key={duckRoundKey}
@@ -811,8 +842,8 @@ function Topbar({
                 : screen === "marbles" ? <Gem size={19} />
                   : <Bird size={19} />}
           <div>
-            <strong>Ronda {roundNumber} {(["marbles", "ducks"] as ActiveScreen[]).includes(screen) && <em className="round-pill__beta">BETA</em>}</strong>
-            <span>{activeCount} participantes · {screen === "roulette" ? "ruleta" : screen === "cards" ? "cartas" : screen === "pinball" ? "juego retirado" : screen === "marbles" ? "canicas 3D" : "patos retro"}</span>
+            <strong>Ronda {roundNumber} {screen !== "pinball" && gameGuides[screen].beta && <em className="round-pill__beta">BETA</em>}</strong>
+            <span>{activeCount} participantes · {screen === "pinball" ? "juego retirado" : gameGuides[screen].title}</span>
           </div>
         </div>
       ) : (
@@ -949,7 +980,7 @@ function SetupScreen({
             disabled={!ready}
             title={!ready
               ? "Completa el paso marcado en amarillo"
-              : `Entrar a ${game === "roulette" ? "la ruleta" : game === "cards" ? "la mesa de cartas" : game === "marbles" ? "Canicas 3D" : "Patos Retro"}`}
+              : `Entrar a ${game === "roulette" ? "la ruleta" : game === "cards" ? "la mesa de cartas" : selectedGuide.title}`}
           >
             <Play size={21} fill="currentColor" /> {!participantsReady ? "Faltan participantes" : !gameChosen ? "Selecciona un juego" : !modeChosen ? "Selecciona un modo" : `Entrar a ${selectedGuide.title}`}
           </button>

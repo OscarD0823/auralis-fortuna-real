@@ -10,7 +10,7 @@ import {
   validateMarbleTrack,
   MARBLE_MIN_LEVEL_CLEARANCE_M,
   MARBLE_DECK_THICKNESS_M,
-  MARBLE_GEOMETRY_V3_PREFIX,
+  MARBLE_LOCAL_WEATHER_PREFIX,
 } from "../src/games/marbles/marbleRaceEngine.ts";
 import { MARBLE_TRACK_PIECE_SPECS } from "../src/games/marbles/marbleTrackPieceKit.ts";
 import { measureMarbleTrackSpace } from "./marble-layout-metrics.ts";
@@ -60,7 +60,7 @@ const verifyMotionContracts = () => {
   let maximumTurboInstability = 0;
 
   difficulties.forEach((difficulty) => {
-    const track = generateMarbleTrack(`${MARBLE_GEOMETRY_V3_PREFIX}fortuna-motion-${difficulty}`, difficulty);
+    const track = generateMarbleTrack(`${MARBLE_LOCAL_WEATHER_PREFIX}fortuna-motion-${difficulty}`, difficulty);
 
     motionPowers.forEach((power, powerIndex) => {
       motionPowerPositions.forEach((powerAt, positionIndex) => {
@@ -238,7 +238,7 @@ const reports = difficulties.map((difficulty) => {
   const sampleSeeds: Array<{ seed: string; signature: string; coverage: number; bridges: number }> = [];
 
   for (let index = 0; index < seedsPerDifficulty; index += 1) {
-    const seed = `${MARBLE_GEOMETRY_V3_PREFIX}fortuna-${String(index + 1).padStart(3, "0")}`;
+    const seed = `${MARBLE_LOCAL_WEATHER_PREFIX}fortuna-${String(index + 1).padStart(3, "0")}`;
     const startedAt = performance.now();
     const track = generateMarbleTrack(seed, difficulty);
     generationTimes.push(performance.now() - startedAt);
@@ -338,7 +338,7 @@ const reports = difficulties.map((difficulty) => {
   for (const layout of marbleLayoutIds) {
     if (layouts[layout] < 12) throw new Error(`${difficulty}: falta variedad real de geometría (${layout}).`);
   }
-  const expectedEventTypes = difficulty === "easy" ? 2 : 4;
+  const expectedEventTypes = difficulty === "easy" ? 2 : 3;
   if (eventTypes.size < expectedEventTypes) {
     throw new Error(`La dificultad ${difficulty} no generó suficiente variedad de eventos (${eventTypes.size}/${expectedEventTypes}).`);
   }

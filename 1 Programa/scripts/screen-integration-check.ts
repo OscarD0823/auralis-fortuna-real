@@ -18,7 +18,8 @@ const winner: RoundResult = {
   createdAt: new Date(0).toISOString(),
 };
 
-for (const game of ["cards", "pinball", "marbles", "ducks"] as const) {
+const games = ["cards", "pinball", "marbles", "ducks", "duck-race"] as const;
+for (const game of games) {
   const gameWinner = { ...winner, id: `${game}-winner`, game };
   if (resolveFinalWinner(null, gameWinner, 1)?.id !== gameWinner.id) {
     throw new Error(`${game} intentaría volver a montar su motor con una sola persona.`);
@@ -32,7 +33,7 @@ for (const game of ["cards", "pinball", "marbles", "ducks"] as const) {
 }
 
 console.log(JSON.stringify({
-  games: ["cards", "pinball", "marbles", "ducks"],
+  games,
   directLastEligibleGuard: true,
   eliminationWinnerGuard: true,
 }, null, 2));

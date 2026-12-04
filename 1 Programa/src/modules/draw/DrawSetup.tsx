@@ -9,6 +9,7 @@ import {
   Layers3,
   Trophy,
   UsersRound,
+  Waves,
 } from "lucide-react";
 import type { GameId } from "../../core/types";
 import { useNeutralAppearance } from "../../shared/appearance";
@@ -35,7 +36,7 @@ export function DrawSetup({ onOpenDemo }: { onOpenDemo: (game: GameId) => void }
       ? <Layers3 size={24} />
       : game === "marbles"
           ? <Gem size={24} />
-          : <Bird size={24} />;
+          : game === "duck-race" ? <Waves size={24} /> : <Bird size={24} />;
 
   return (
     <div className="setup-options-stack">
@@ -44,7 +45,7 @@ export function DrawSetup({ onOpenDemo }: { onOpenDemo: (game: GameId) => void }
           <span className="step-number">2</span>
           <div>
             <h2>Elegir juego</h2>
-            <p>Cuatro formas de jugar: dos clásicos y dos juegos en BETA.</p>
+            <p>Elige entre dos clásicos y tres juegos en beta.</p>
           </div>
         </div>
         <div className="game-options game-options--large" data-tour="game-picker" role="radiogroup" aria-label="Juego del sorteo">
@@ -94,6 +95,17 @@ export function DrawSetup({ onOpenDemo }: { onOpenDemo: (game: GameId) => void }
             <Bird size={29} />
             <span>Patos Retro</span>
             <small>BETA · supervivencia</small>
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={gameChosen && game === "duck-race"}
+            className={`game-option game-option--beta game-option--duck-race ${gameChosen && game === "duck-race" ? "is-active" : ""}`}
+            onClick={() => setGame("duck-race")}
+          >
+            <Waves size={29} />
+            <span>Carrera de Patos</span>
+            <small>BETA · río y obstáculos</small>
           </button>
         </div>
         <div className="selected-game-guide" data-tour="game-guide">
@@ -145,7 +157,7 @@ export function DrawSetup({ onOpenDemo }: { onOpenDemo: (game: GameId) => void }
             <UsersRound size={22} />
             <span>
               <strong>Eliminación</strong>
-              <small>{game === "roulette" ? "Incluye las casillas PAR e IMPAR" : game === "marbles" ? "La última canica queda eliminada" : game === "ducks" ? "Una vida; gana el último en pie" : "Una carta sale en cada ronda"}</small>
+              <small>{game === "roulette" ? "Incluye las casillas PAR e IMPAR" : game === "marbles" ? "La última canica queda eliminada" : game === "ducks" ? "Una vida; gana el último en pie" : game === "duck-race" ? "Sale el último de la clasificación" : "Una carta sale en cada ronda"}</small>
             </span>
           </button>
         </div>

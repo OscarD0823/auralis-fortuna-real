@@ -57,7 +57,7 @@ export const gameGuides: Record<PlayableGameId, GameGuide> = {
     steps: [
       { title: "Define dificultad y llegada", description: "Elige Fácil, Media o Difícil y decide si cuenta la primera o la última canica. Puedes generar otro mapa mientras la ronda no esté sellada.", action: "Comprueba los controles antes de abrir la compuerta." },
       { title: "Escoge una cámara", description: "Vista general muestra toda la carrera desde un encuadre fijo. Persecución mira hacia delante y detecta los pasos bajo tramos elevados. A bordo, Lateral y Aérea ofrecen otros ángulos.", action: "Elige un nombre para seguir una canica o activa AUTO para seguir la posición decisiva." },
-      { title: "Observa poderes y eventos", description: "Turbo provoca más descontrol. Hielo, río, tornado y temblor aparecen durante el recorrido y afectan el movimiento.", action: "Mira la pista y el registro de eventos durante la carrera." },
+      { title: "Observa poderes y eventos", description: "El hielo reduce el agarre, el agua empuja de lado y el tornado levanta las canicas que cruzan su tramo.", action: "Mira en el recorrido dónde empieza cada efecto." },
       { title: "Recuperación y meta", description: "Si una canica abandona la pista vuelve de forma segura al inicio. La posición elegida decide quién gana o sale.", action: "Pulsa Iniciar carrera y sigue la clasificación." },
     ],
   },
@@ -73,6 +73,18 @@ export const gameGuides: Record<PlayableGameId, GameGuide> = {
       { title: "Bosque vivo y poderes", description: "Cada tanda puede traer viento, niebla, luciérnagas o tormenta. Además, algunos patos cambian la paleta, invierten colores o hacen temblar la vista; todo es visual y no altera quién gana.", action: "El último participante con vidas vence." },
     ],
   },
+  "duck-race": {
+    title: "Carrera de Patos",
+    badge: "BETA",
+    beta: true,
+    summary: "Los patos nadan solos por un río con corrientes, obstáculos, tortugas y cocodrilos.",
+    steps: [
+      { title: "Prepara la salida", description: "Cada participante tiene un pato con número y color. El recorrido cambia en cada ronda.", action: "Pulsa Iniciar carrera para soltar a los patos." },
+      { title: "Sigue las corrientes", description: "La espuma avanza más rápido por el carril de agua clara. Los patos que entran en el otro carril pierden velocidad.", action: "Mira cómo cambia la distancia entre los patos." },
+      { title: "Observa los obstáculos", description: "Los troncos, las piedras y las tortugas desvían a los patos. Un cocodrilo puede atrapar a un pato o dejarlo herido y más lento el resto del recorrido.", action: "La clasificación indica quién está herido o fuera." },
+      { title: "Revisa la clasificación", description: "En Ganador directo gana quien cruza primero. En Eliminación sale el último clasificado de cada ronda.", action: "Abre el resultado para ver el premio y guardar el comprobante." },
+    ],
+  },
 };
 
 export const guidedTours: Record<TutorialId, GuidedTourStep[]> = {
@@ -81,7 +93,7 @@ export const guidedTours: Record<TutorialId, GuidedTourStep[]> = {
     { target: ".setup-name-entry", eyebrow: "PASO 1 · UN NOMBRE", title: "Escribe y agrega", description: "Escribe el nombre de una persona en este campo. Presiona Enter o el botón + para añadirla. Repite la operación con las demás personas.", tip: "Ejemplo: escribe Ana López y pulsa +. No pongas una coma si agregas solo una persona." },
     { target: ".setup-participant-actions", eyebrow: "PASO 1 · LISTA COMPLETA", title: "También puedes pegar varios", description: "Pulsa Pegar varios nombres. En el cuadro que se abre, escribe una persona por línea o sepáralas con comas. Después pulsa Agregar nombres.", tip: "Ejemplo: Ana, Bruno, Camila. Los nombres repetidos se omiten; no necesitas numerarlos." },
     { target: ".participant-list--full", eyebrow: "PASO 1 · REVISIÓN", title: "Comprueba tu lista", description: "Aquí verás a todas las personas cargadas. Si hay un error, usa la X junto al nombre para quitarlo y agrégalo de nuevo correctamente.", tip: "Necesitas al menos dos participantes habilitados para entrar al juego." },
-    { target: ".game-options--large", eyebrow: "PASO 2", title: "Elige una experiencia", description: "Ruleta y Cartas son modos clásicos. Canicas y Patos están en BETA.", tip: "Seleccionar un juego actualiza inmediatamente las instrucciones inferiores." },
+    { target: ".game-options--large", eyebrow: "PASO 2", title: "Elige una experiencia", description: "Ruleta y Cartas son modos clásicos. Canicas, Patos Retro y Carrera de Patos están en beta.", tip: "Seleccionar un juego actualiza inmediatamente las instrucciones inferiores." },
     { target: ".selected-game-guide", eyebrow: "DEMOSTRACIONES", title: "Aprende antes de jugar", description: "Cada juego incluye una demostración visual de cuatro pasos. Puedes verla antes de añadir nombres o repetirla cuando quieras.", tip: "Pulsa Ver demo paso a paso para explorar el juego seleccionado." },
     { target: ".mode-choice-panel", eyebrow: "PASO 3", title: "Define cómo termina", description: "Ganador directo permite varios premios sin repetir. Eliminación retira participantes hasta dejar un ganador. Aquí también defines el premio y los controles especiales.", tip: "Patos rápidos usa supervivencia de una vida; las partidas antiguas conservan sus tres vidas." },
     { target: ".setup-hero-start", eyebrow: "TODO LISTO", title: "Entra al juego", description: "Cuando los tres indicadores estén verdes, este botón abre el juego seleccionado. Allí verás sus controles reales.", tip: "El tutorial nunca realiza ni altera una partida." },
@@ -100,7 +112,7 @@ export const guidedTours: Record<TutorialId, GuidedTourStep[]> = {
     { target: ".marble-race-status", eyebrow: "CANICAS · 1", title: "Lee el mapa antes de salir", description: "Dificultad, riesgo, poderes, eventos, altura y cantidad de canicas están resumidos en la cabecera.", tip: "Longitud, escala y separación vertical crecen con la dificultad." },
     { target: ".marble-arena", eyebrow: "CANICAS · 2", title: "Pista modular con niveles", description: "Puentes altos, curvas, túneles y zonas especiales forman un circuito distinto para cada semilla.", tip: "Una canica fuera de pista activa recuperación segura." },
     { target: ".marble-camera-control", eyebrow: "CANICAS · 3", title: "Mira la acción con contexto", description: "Persecución muestra la canica y el tramo que viene. En los cruces, la cámara detecta la pista superior y desciende por debajo sin atravesar la geometría.", tip: "El mapa gana separación horizontal y vertical según la dificultad; el director evita cambios bruscos." },
-    { target: ".marble-power-quick-legend", eyebrow: "CANICAS · 4", title: "Entiende poderes y eventos", description: "Turbo aumenta el descontrol. Hielo, río, tornado y temblor afectan zonas aleatorias del recorrido.", tip: "El registro avisa cuando la posición seguida entra en un evento." },
+    { target: ".marble-power-quick-legend", eyebrow: "CANICAS · 4", title: "Entiende poderes y eventos", description: "El turbo aumenta la velocidad. El hielo, el agua y el tornado actúan donde los ves en la pista.", tip: "El registro avisa cuando las canicas entran en una zona de clima." },
     { target: ".marble-controls", eyebrow: "CANICAS · 5", title: "Configura y abre la compuerta", description: "Elige dificultad y si decide el primero o el último. Después pulsa Iniciar carrera.", tip: "La posición elegida puede ganar o quedar eliminada según el modo general." },
   ],
   ducks: [
@@ -108,5 +120,10 @@ export const guidedTours: Record<TutorialId, GuidedTourStep[]> = {
     { target: ".duck-hunt__arena", eyebrow: "PATOS · 2", title: "Cámara frontal y bosque vivo", description: "La vista permanece fija. Los patos vuelan frente al bosque, se esconden por completo y cada tanda activa viento, niebla, luciérnagas o tormenta.", tip: "El aviso superior identifica el evento; las lámparas registran las últimas diez tandas." },
     { target: ".duck-life-table", eyebrow: "PATOS · 3", title: "Sigue vidas y racha", description: "La tabla revela un nombre después de su primer impacto, resta corazones y conserva tu mejor racha.", tip: "Los participantes ocultos mantienen protegida su identidad." },
     { target: ".duck-hunt__controls", eyebrow: "PATOS · 4", title: "Dispara o resuelve", description: "Puedes apuntar directamente, usar Siguiente impacto o resolver el orden sellado con controles accesibles.", tip: "Paleta, temblor e inversión son efectos visuales temporales." },
+  ],
+  "duck-race": [
+    { target: ".duck-race__arena", eyebrow: "PATOS · RÍO", title: "Mira el recorrido completo", description: "Los patos se mueven desde la salida hacia la meta. Las corrientes los llevan por carriles con velocidades distintas.", tip: "La espuma clara recorre el carril más rápido." },
+    { target: ".duck-race__ranking", eyebrow: "PATOS · POSICIONES", title: "Sigue a cada participante", description: "Usa el número y color para reconocer a cada pato. La lista señala qué patos están heridos, fuera o ya en meta.", tip: "Si un cocodrilo atrapa a un pato, el pato sale de la carrera." },
+    { target: ".duck-race__actions", eyebrow: "PATOS · CONTROLES", title: "Da la salida", description: "Pulsa Iniciar carrera y observa cómo el río cambia el orden del grupo.", tip: "El modo elegido indica si gana el primero o sale el último clasificado." },
   ],
 };

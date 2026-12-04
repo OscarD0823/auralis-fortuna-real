@@ -37,12 +37,12 @@ if (remainingColors.length > 0) {
   throw new Error(`Persisten colores secundarios de bajo contraste: ${remainingColors.join(", ")}`);
 }
 
-const expectedInstruction = "Selecciona Ruleta, Cartas, Canicas 3D o Patos Retro.";
+const expectedInstruction = "Selecciona Ruleta, Cartas, Canicas 3D, Patos Retro o Carrera de Patos.";
 if (!instructions.includes(expectedInstruction)) {
   throw new Error(`Las instrucciones deben contener exactamente: ${expectedInstruction}`);
 }
 
-for (const betaLabel of ["BETA · 3D procedural", "BETA · supervivencia"]) {
+for (const betaLabel of ["BETA · 3D procedural", "BETA · supervivencia", "BETA · río y obstáculos"]) {
   if (!setup.includes(betaLabel)) throw new Error(`Falta identificar como beta: ${betaLabel}`);
 }
 if (setup.includes("Pinball") || app.includes("<PinballScreen") || app.includes("./games/pinball/")) {
@@ -60,7 +60,7 @@ if (!marbleRace.includes("Vista general fija") || !marbleRace.includes("[cameraD
 if (!marbleRace.includes("Posición que decide el resultado") || !setup.includes("¿Qué posición decide?")) {
   throw new Error("Canicas debe permitir elegir de forma accesible si decide el primero o el último.");
 }
-for (const eventName of ["Pista congelada", "Río", "Tornado", "Temblor"]) {
+for (const eventName of ["Pista congelada", "Río", "Tornado"]) {
   if (!marbleRace.includes(eventName)) throw new Error(`Falta explicar el evento de Canicas: ${eventName}.`);
 }
 if (
@@ -94,8 +94,9 @@ if (!duckGame.includes("createDuckHuntClassic(") || !duckScene.includes("pickCla
   || !duckCss.includes("prefers-reduced-motion") || !duckGame.includes("event.repeat") || !duckGame.includes("crosshairRef")) {
   throw new Error("El campo retro debe usar colisión de píxeles, liberar recursos y conservar controles accesibles.");
 }
-for (const game of ["roulette", "cards", "marbles", "ducks"]) {
-  if (!tutorialContent.includes(`${game}: {`)) throw new Error(`Falta la demostración de ${game}.`);
+for (const game of ["roulette", "cards", "marbles", "ducks", "duck-race"]) {
+  const guideKey = game.includes("-") ? `"${game}"` : game;
+  if (!tutorialContent.includes(`${guideKey}: {`)) throw new Error(`Falta la demostración de ${game}.`);
   if (!tutorialContent.includes(`target: \".`)) throw new Error("Las guías deben apuntar a controles reales.");
 }
 for (const modalSource of [guidedTour, demoModal]) {
@@ -113,8 +114,8 @@ if (!app.includes("Ayuda del inicio") || !app.includes("Guía paso a paso")) {
 console.log(JSON.stringify({
   minimumTextSizePx: 12,
   lowContrastTokensRemoved: inaccessibleColors,
-  fourPlayableGamesDocumented: true,
-  betaGamesIdentified: ["marbles", "ducks"],
+  fivePlayableGamesDocumented: true,
+  betaGamesIdentified: ["marbles", "ducks", "duck-race"],
   pinballRetired: true,
   marbleCameraModes: 4,
   automaticMarbleCameraDirector: true,
@@ -122,11 +123,11 @@ console.log(JSON.stringify({
   marbleUnderpassCamera: true,
   marbleResponsiveWidth: true,
   marbleFinishRules: ["first", "last"],
-  marbleTrackEvents: ["freeze", "river", "tornado", "quake"],
+  marbleTrackEvents: ["freeze", "river", "tornado"],
   duckCoverRadar: true,
   duckForestEvents: ["wind", "mist", "fireflies", "storm"],
   participantSearch: true,
   duckModelDetails: ["pixelPupils", "webbedFeet", "fourWingFrames", "pixelShotMask"],
-  guidedDemos: ["roulette", "cards", "marbles", "ducks"],
+  guidedDemos: ["roulette", "cards", "marbles", "ducks", "duck-race"],
   keyboardAccessibleTutorials: true,
 }, null, 2));

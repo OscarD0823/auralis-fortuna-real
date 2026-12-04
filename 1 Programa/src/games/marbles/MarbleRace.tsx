@@ -12,6 +12,7 @@ import {
   prepareMarbleRace,
   type MarblePower,
   type MarbleRacer,
+  type MarbleTrackEvent,
   type MarbleTrackEventType,
   type MarbleTrack,
   type PreparedMarbleRace,
@@ -22,7 +23,7 @@ import {
 import { disposeMarbleRace3D, drawMarbleRace3D, type MarbleFollowCameraStyle } from "./marbleRace3d";
 import { marbleLayoutLabels } from "./marbleTrackLayouts";
 import { createMarbleStandings, type MarbleStanding } from "./marbleStandings";
-import { activeMarbleWeather, marbleWeatherEnvelope, MARBLE_WEATHER_WARNING_MS } from "./marbleWeather";
+import { activeMarbleWeather, marbleWeatherAtProgress, marbleWeatherEnvelope, MARBLE_WEATHER_WARNING_MS } from "./marbleWeather";
 import "./marbleWeather.css";
 
 type RacePhase = "ready" | "racing" | "finished";
@@ -554,6 +555,74 @@ const drawPowerZones = (
   });
 };
 
+const drawLocalWeather = (
+  context: CanvasRenderingContext2D,
+  track: MarbleTrack,
+  event: MarbleTrackEvent,
+  scalePoint: (point: { x: number; y: number }) => ScaledTrackPoint,
+  elapsedMs: number,
+) => {
+  const halfWidth = track.trackWidth * 0.48;
+  const at = (local: number, side: number) => {
+    const point = getTrackPosition(track.points, event.startProgress + (event.endProgress - event.startProgress) * local);
+    const center = scalePoint(point);
+    return { x: center.x - point.tangentY * side * halfWidth, y: center.y + point.tangentX * side * halfWidth };
+  };
+  context.save();
+  context.strokeStyle = event.type === "tornado" ? "#e9cfa1" : event.color;
+  context.lineWidth = 2.8;
+  for (const end of [0, 1]) {
+    for (const side of [-1, 1]) {
+      const mark = at(end, side);
+      const inner = at(end, side * 0.8);
+      context.beginPath(); context.moveTo(mark.x, mark.y); context.lineTo(inner.x, inner.y); context.stroke();
+    }
+  }
+  if (event.type === "tornado") {
+    const { x, y } = at(0.5, 0);
+    for (let strand = 0; strand < 5; strand += 1) {
+      context.strokeStyle = strand % 2 ? "#ceb69aaf" : "#eee4cbbf";
+      context.lineWidth = 1.7;
+      context.beginPath();
+      for (let index = 0; index <= 32; index += 1) {
+        const rise = index / 32;
+        const radius = (0.12 + rise ** 2 * 0.85) * halfWidth;
+        const angle = strand * 1.26 + rise * 13 - elapsedMs / 245;
+        context.lineTo(x + Math.cos(angle) * radius, y - rise * halfWidth * 1.45 + Math.sin(angle) * radius * 0.32);
+      }
+      context.stroke();
+    }
+    context.restore();
+    return;
+  }
+
+  const ice = event.type === "freeze";
+  context.fillStyle = ice ? "#9abcca" : "#487e90";
+  context.beginPath();
+  for (let index = 0; index <= 16; index += 1) {
+    const point = at(index / 16, -1);
+    context.lineTo(point.x, point.y);
+  }
+  for (let index = 16; index >= 0; index -= 1) {
+    const point = at(index / 16, 1);
+    context.lineTo(point.x, point.y);
+  }
+  context.closePath();
+  context.fill();
+  context.clip();
+  context.strokeStyle = ice ? "#e0f4f2bd" : "#c7edecab";
+  context.lineWidth = ice ? 1.2 : 1.5;
+  for (let index = 0; index < 23; index += 1) {
+    const local = (index + 1) / 24;
+    const direction = event.flowDirection ?? 1;
+    const side = ice ? Math.sin(index * 34.8) * 0.88 : (((index * 0.382 + elapsedMs / 1500) % 1) - 0.5) * 1.85 * direction;
+    const from = at(local, side);
+    const to = at(Math.min(1, local + (ice ? 0.036 : 0.008)), side + (ice ? Math.cos(index * 8.6) : direction) * 0.17);
+    context.beginPath(); context.moveTo(from.x, from.y); context.lineTo(to.x, to.y); context.stroke();
+  }
+  context.restore();
+};
+
 const drawTrackEvents = (
   context: CanvasRenderingContext2D,
   track: MarbleTrack,
@@ -561,7 +630,11 @@ const drawTrackEvents = (
   elapsedMs: number,
 ) => {
   track.events.forEach((event, index) => {
-    if (event.startsAtMs !== undefined && marbleWeatherEnvelope(event, elapsedMs) <= 0.002) return;
+    if (event.startsAtMs === undefined) {
+      drawLocalWeather(context, track, event, scalePoint, Math.max(0, elapsedMs));
+      return;
+    }
+    if (marbleWeatherEnvelope(event, elapsedMs) <= 0.002) return;
     const point = getTrackPosition(track.points, event.progress);
     const scaled = scalePoint(point);
     const pulse = 1 + Math.sin(elapsedMs / 180 + index) * 0.12;
@@ -710,7 +783,7 @@ const drawRace = (
     drawZoneFeature(context, zone.type, zone.label, zone.color, scaled.x, scaled.y, Math.atan2(point.tangentY, point.tangentX), zone.scale, elapsedMs);
   });
   drawPowerZones(context, race.track, scalePoint, elapsedMs);
-  if (phase === "racing") drawTrackEvents(context, race.track, scalePoint, elapsedMs - getMarbleStartDelayMs());
+  drawTrackEvents(context, race.track, scalePoint, phase === "racing" ? elapsedMs - getMarbleStartDelayMs() : -1);
 
   race.track.obstacles.forEach((obstacle) => {
     const point = getTrackPosition(race.track.points, obstacle.progress);
@@ -785,9 +858,10 @@ const drawRace = (
     }
     if (drawDetailed) {
       const marbleGradient = context.createRadialGradient(x - radius * 0.35, y - radius * 0.42, 1, x, y, radius);
-      marbleGradient.addColorStop(0, "#ffffff");
-      marbleGradient.addColorStop(0.2, racer.accent);
-      marbleGradient.addColorStop(1, racer.color);
+      marbleGradient.addColorStop(0, "#e4dfd2");
+      marbleGradient.addColorStop(0.38, racer.accent);
+      marbleGradient.addColorStop(0.93, racer.color);
+      marbleGradient.addColorStop(1, "#1c2928");
       context.fillStyle = marbleGradient;
     } else {
       context.fillStyle = racer.accent;
@@ -857,7 +931,7 @@ export function MarbleRace({
   const [commitError, setCommitError] = useState<string | null>(null);
   const [ranking, setRanking] = useState<RankingItem[]>([]);
   const [raceEvents, setRaceEvents] = useState<RaceEvent[]>([]);
-  const [weatherNotice, setWeatherNotice] = useState<{ title: string; detail: string; warning: boolean } | null>(null);
+  const [weatherNotice, setWeatherNotice] = useState<{ type: MarbleTrackEventType; title: string; detail: string; warning: boolean } | null>(null);
   const [fps, setFps] = useState(60);
   const [renderMode, setRenderMode] = useState<MarbleRenderMode>("webgl");
   const [cameraTargetId, setCameraTargetId] = useState<string | null>(null);
@@ -1068,26 +1142,31 @@ export function MarbleRace({
           } satisfies RaceEvent : null;
         trackedPositionRef.current = trackedRacer.racer.id;
         const raceClock = elapsed - startDelayMs;
+        const focusRacer = orderedRacers.find(({ racer }) => racer.id === cameraTargetRef.current) ?? trackedRacer;
         const activeGlobalEvent = activeMarbleWeather(race.track.events, raceClock);
+        const occupiedZones = race.track.events.filter(event => event.startsAtMs === undefined
+          && orderedRacers.some(({ progress }) => progress >= event.startProgress && progress <= event.endProgress));
+        const focusWeather = marbleWeatherAtProgress(occupiedZones, focusRacer.progress);
+        const activeWeather = activeGlobalEvent ?? focusWeather ?? (!cameraTargetRef.current ? occupiedZones[0] : undefined);
         const upcomingWeather = race.track.events.find(event => event.startsAtMs !== undefined
-          && event.startsAtMs > raceClock && event.startsAtMs - raceClock <= MARBLE_WEATHER_WARNING_MS);
-        const visibleWeather = activeGlobalEvent ?? upcomingWeather;
+          ? event.startsAtMs > raceClock && event.startsAtMs - raceClock <= MARBLE_WEATHER_WARNING_MS
+          : event.startProgress > focusRacer.progress && event.startProgress - focusRacer.progress < 0.026);
+        const visibleWeather = activeWeather ?? upcomingWeather;
         const notice = visibleWeather ? {
-          title: activeGlobalEvent ? visibleWeather.title : `En breve · ${trackEventLabels[visibleWeather.type]}`,
+          type: visibleWeather.type,
+          title: focusWeather && cameraTargetRef.current
+            ? `${focusRacer.racer.participant.name} · ${trackEventLabels[focusWeather.type]}`
+            : activeWeather ? visibleWeather.title : `En breve · ${trackEventLabels[visibleWeather.type]}`,
           detail: visibleWeather.detail,
-          warning: !activeGlobalEvent,
+          warning: !activeWeather,
         } : null;
         setWeatherNotice(current => current?.title === notice?.title && current?.warning === notice?.warning ? current : notice);
-        const globalEventId = activeGlobalEvent ? `track-event-${activeGlobalEvent.id}` : null;
-        const globalEvent: RaceEvent | null = activeGlobalEvent && globalEventId && !triggeredPowersRef.current.has(globalEventId)
-          ? {
-              id: `${globalEventId}-${Math.round(elapsed)}`,
-              title: activeGlobalEvent.title,
-              detail: activeGlobalEvent.detail,
-              tone: activeGlobalEvent.type,
-            }
-          : null;
-        if (globalEventId && globalEvent) triggeredPowersRef.current.add(globalEventId);
+        const weatherEvents = (activeGlobalEvent ? [activeGlobalEvent] : occupiedZones).flatMap((event): RaceEvent[] => {
+          const id = `track-event-${event.id}`;
+          if (triggeredPowersRef.current.has(id)) return [];
+          triggeredPowersRef.current.add(id);
+          return [{ id, title: event.title, detail: event.detail, tone: event.type }];
+        });
         const newEvents = orderedRacers.flatMap(({ racer, powerActive, recovering }) => {
           const events: RaceEvent[] = [];
           const powerEventId = `power-${racer.id}`;
@@ -1117,15 +1196,15 @@ export function MarbleRace({
           }
           return events;
         }).slice(0, 3);
-        if (globalEvent || positionEvent || newEvents.length > 0) {
+        if (weatherEvents.length || positionEvent || newEvents.length > 0) {
           setRaceEvents((current) => [
-            ...(globalEvent ? [globalEvent] : []),
+            ...weatherEvents,
             ...newEvents,
             ...(positionEvent ? [positionEvent] : []),
             ...current,
           ].slice(0, 4));
         }
-        if (globalEvent || newEvents.length > 0) {
+        if (weatherEvents.length || newEvents.length > 0) {
           fortunaAudio.playMarblePower();
         }
         lastUiUpdate = now;
@@ -1244,7 +1323,7 @@ export function MarbleRace({
         </div>
         <div role="status" aria-live="polite">
           {phase === "racing" && weatherNotice && (
-            <div className={`marble-weather-notice ${weatherNotice.warning ? "is-warning" : "is-active"}`}>
+            <div className={`marble-weather-notice ${weatherNotice.warning ? "is-warning" : "is-active"}`} data-weather={weatherNotice.type}>
               <Sparkles size={16} aria-hidden="true" />
               <div>
                 <strong>{weatherNotice.title}</strong>

@@ -981,6 +981,100 @@ const addPowerZone = (
   animatedParts.push({ object: halo, update: (object, time) => { object.rotation.z = time * 1.5; object.rotation.y = time * 0.7; } });
 };
 
+const addLocalWeather = (
+  group: THREE.Group,
+  track: MarbleTrack,
+  event: MarbleTrackEvent,
+  animatedParts: AnimatedPart[],
+) => {
+  const width = marbleTrackWidthMeters(track);
+  const samples = Array.from({ length: 25 }, (_, index) => worldPointAt(track, THREE.MathUtils.lerp(event.startProgress, event.endProgress, index / 24)));
+  const anchor = new THREE.Group();
+  orientGroupOnTrack(anchor, track, event.progress);
+  group.add(anchor);
+
+  const boundary = [samples[0], samples[samples.length - 1]].flatMap(sample => [-1, 1].flatMap(side =>
+    [0.39, 0.49].map(distance => sample.position.clone()
+      .addScaledVector(sample.normal, side * distance * width).addScaledVector(sample.up, 0.125)),
+  ));
+  const boundaryColor = event.type === "tornado" ? 0xe9cfa1 : event.color;
+  group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(boundary), new THREE.LineBasicMaterial({ color: boundaryColor })));
+
+  if (event.type === "tornado") {
+    addMesh(anchor, new THREE.RingGeometry(width * 0.34, width * 0.45, 32), new THREE.MeshBasicMaterial({
+      color: boundaryColor, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide,
+    }), [0, 0.097, 0], [-Math.PI / 2, 0, 0]);
+    const funnel = new THREE.Group();
+    funnel.position.y = 0.13;
+    anchor.add(funnel);
+    for (let strand = 0; strand < 6; strand += 1) {
+      const path = Array.from({ length: 27 }, (_, index) => {
+        const rise = index / 26;
+        const angle = strand * Math.PI / 3 + rise * Math.PI * 3.8;
+        const radius = (0.11 + rise * rise * 1.15) * width * 0.49;
+        return new THREE.Vector3(Math.cos(angle) * radius + rise * rise * 0.4, rise * 2.95, Math.sin(angle) * radius);
+      });
+      const dust = new THREE.MeshBasicMaterial({
+        color: strand % 2 ? 0xcab9a1 : 0xf1e8d8, transparent: true, opacity: 0.53, depthWrite: false,
+      });
+      addMesh(funnel, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path), 32, 0.033 + strand * 0.006, 4), dust);
+    }
+    animatedParts.push({ object: funnel, update: (object, time) => {
+      object.rotation.y = time * 2.9 + event.progress * 20;
+      object.position.x = Math.sin(time * 1.55 + event.progress * 10) * width * 0.14;
+    } });
+    return;
+  }
+
+  const ice = event.type === "freeze";
+  const surface = new THREE.MeshStandardMaterial({
+    color: ice ? 0x9abcca : 0x427f8e,
+    roughness: ice ? 0.58 : 0.31,
+    metalness: 0.07,
+  });
+  addMesh(group, createRibbonGeometry(samples, width * 0.98, 0.086, 0.012), surface);
+
+  const lines = new THREE.BufferGeometry();
+  const positions = new THREE.Float32BufferAttribute(new Float32Array(23 * 6), 3);
+  lines.setAttribute("position", positions);
+  const markings = new THREE.LineSegments(lines, new THREE.LineBasicMaterial({
+    color: ice ? 0xd7eef6 : 0xc2edf0, transparent: true, opacity: ice ? 0.77 : 0.64, depthWrite: false,
+  }));
+  markings.frustumCulled = false;
+  group.add(markings);
+  const from = new THREE.Vector3();
+  const to = new THREE.Vector3();
+  const updateMarkings = (time: number) => {
+    for (let index = 0; index < 23; index += 1) {
+      const sample = samples[1 + index];
+      const across = ice
+        ? Math.sin(index * 34.8) * 0.36
+        : ((index * 0.38197 + time * (0.64 + (index % 3) * 0.11)) % 1 - 0.5) * (event.flowDirection ?? 1) * 0.8;
+      from.copy(sample.position).addScaledVector(sample.normal, across * width).addScaledVector(sample.up, 0.096);
+      to.copy(from).addScaledVector(sample.normal, width * 0.083 * (ice ? Math.cos(index * 8.6) : event.flowDirection ?? 1))
+        .addScaledVector(sample.tangent, ice ? 0.23 : 0.046);
+      positions.setXYZ(index * 2, from.x, from.y, from.z);
+      positions.setXYZ(index * 2 + 1, to.x, to.y, to.z);
+    }
+    positions.needsUpdate = true;
+  };
+  updateMarkings(0);
+  if (!ice) {
+    animatedParts.push({ object: markings, update: (_object, time) => updateMarkings(time) });
+    return;
+  }
+
+  const crystalMaterial = new THREE.MeshStandardMaterial({ color: 0xaed9e3, roughness: 0.44, flatShading: true });
+  const crystalGeometry = new THREE.OctahedronGeometry(1);
+  for (let index = 0; index < 16; index += 1) {
+    const side = index % 2 ? 1 : -1;
+    const sample = samples[index + 4];
+    const point = sample.position.clone().addScaledVector(sample.normal, side * width * 0.47).addScaledVector(sample.up, 0.16);
+    const height = 0.08 + (index % 3) * 0.057;
+    addMesh(group, crystalGeometry, crystalMaterial, [point.x, point.y, point.z], [0.15, index * 2.4, side * 0.27], [0.075, height, 0.09]);
+  }
+};
+
 const addTrackEventFeature = (
   scene: THREE.Scene,
   track: MarbleTrack,
@@ -989,9 +1083,13 @@ const addTrackEventFeature = (
 ) => {
   const group = new THREE.Group();
   group.name = `EVT_${event.type}_${event.id}`;
+  scene.add(group);
+  if (event.startsAtMs === undefined) {
+    addLocalWeather(group, track, event, animatedParts);
+    return group;
+  }
   group.visible = false;
   orientGroupOnTrack(group, track, event.progress);
-  scene.add(group);
   const width = marbleTrackWidthMeters(track) * 1.25;
   const eventMaterial = glowMaterial(event.color, 1.2 + event.intensity * 0.35);
   const label = createLabelSprite(event.title.toUpperCase(), event.color, true, true);
@@ -1460,15 +1558,16 @@ const buildScene = (renderer: THREE.WebGLRenderer, race: PreparedMarbleRace, key
     glowMaterials,
     false,
   ));
-  const weatherFeatures = race.track.events.map(event => ({ event, group: addTrackEventFeature(scene, race.track, event, animatedParts) }));
+  const weatherAnimations: AnimatedPart[] = [];
+  const weatherFeatures = race.track.events.map(event => ({ event, group: addTrackEventFeature(scene, race.track, event, weatherAnimations) }));
   addStartFinishAndBay(scene, race);
 
   const sphereDetail = count > 150 ? [9, 6] : count > 100 ? [11, 7] : count > 40 ? [16, 10] : [18, 10];
   const marbleMaterial = new THREE.MeshStandardMaterial({
     map: createMarbleSurfaceTexture(),
-    roughness: 0.41,
-    metalness: 0.04,
-    envMapIntensity: 0.6,
+    roughness: 0.56,
+    metalness: 0.015,
+    envMapIntensity: 0.48,
   });
   const racers = new THREE.InstancedMesh(new THREE.SphereGeometry(1, sphereDetail[0], sphereDetail[1]), marbleMaterial, count);
   racers.name = "SM_MarbleRacers";
@@ -1503,7 +1602,7 @@ const buildScene = (renderer: THREE.WebGLRenderer, race: PreparedMarbleRace, key
     new THREE.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
-      opacity: count > 100 ? 0.51 : 0.36,
+      opacity: count > 100 ? 0.42 : 0.23,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     }),
@@ -1584,7 +1683,7 @@ const buildScene = (renderer: THREE.WebGLRenderer, race: PreparedMarbleRace, key
   animatedParts.forEach(({ object }) => object.traverse((child) => {
     if (child instanceof THREE.Mesh) child.castShadow = false;
   }));
-  const activeAnimatedParts = animateDecorations ? animatedParts : [];
+  const activeAnimatedParts = animateDecorations ? [...animatedParts, ...weatherAnimations] : weatherAnimations;
   const activeGlowMaterials = animateDecorations ? glowMaterials : [];
   batchStaticMeshes(scene, activeAnimatedParts, activeGlowMaterials, [
     ...weatherFeatures.map(feature => feature.group),
@@ -1599,6 +1698,7 @@ const buildScene = (renderer: THREE.WebGLRenderer, race: PreparedMarbleRace, key
   const cameraSourceObjects: THREE.Mesh[] = [cameraCollider];
   const dynamicCameraObjects = new Set<THREE.Object3D>();
   animatedParts.forEach(({ object }) => object.traverse((child) => dynamicCameraObjects.add(child)));
+  weatherFeatures.forEach(({ group }) => group.traverse(child => dynamicCameraObjects.add(child)));
   scene.updateMatrixWorld(true);
   scene.traverse((object) => {
     if (!(object instanceof THREE.Mesh) || object instanceof THREE.InstancedMesh || dynamicCameraObjects.has(object)) return;
@@ -1948,12 +2048,11 @@ export const drawMarbleRace3D = (
     const weatherElapsed = phase === "racing" ? Math.max(0, elapsedMs - introMs) : -1;
     let visibleWeather = "none";
     state.weatherFeatures.forEach(({ event, group }) => {
+      if (event.startsAtMs === undefined) return;
       const strength = marbleWeatherEnvelope(event, weatherElapsed);
       group.visible = strength > 0.002;
       if (!group.visible) return;
       visibleWeather = event.type;
-      // Weather affects the whole field; illustrate it near the watched racer,
-      // not at an empty, permanently decorated section of the track.
       const watched = race.racers[followActive ? followIndex : Math.floor(race.racers.length / 2)];
       const progress = getMarbleMotion(watched, race.track, weatherElapsed).progress;
       orientGroupOnTrack(group, race.track, progress);

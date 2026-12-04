@@ -144,7 +144,7 @@ for (const duck of ducks) {
 assert.equal(getDuckVisibleTargetCount(200, 2), 2);
 assert.equal(getDuckVisualScale(getDuckVisibleTargetCount(200, 2)), getDuckVisualScale(2));
 assert.equal(isGamePlayable("pinball"), false);
-for (const game of ["roulette", "cards", "marbles", "ducks"] as const) assert.equal(isGamePlayable(game), true);
+for (const game of ["roulette", "cards", "marbles", "ducks", "duck-race"] as const) assert.equal(isGamePlayable(game), true);
 const race = prepareMarbleRace([{ id: "a", name: "Ana", color: "#fff" }, { id: "b", name: "Bea", color: "#f00" }], "direct", "natural-event-motion-test", "hard");
 const testRacer = { ...race.racers[0], power: null, incomingPower: null, recoveryAt: 2 };
 const calmTrack = { ...race.track, events: [] };

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -10,20 +10,24 @@ import {
   Lightbulb,
   Plus,
   Volume2,
+  Waves,
   X,
 } from "lucide-react";
 import type { GameId } from "../../core/types";
 import { isGamePlayable, type PlayableGameId } from "../../core/gameAvailability";
+import { createDuckRiverPainter, DUCK_RIVER_HEIGHT, DUCK_RIVER_WIDTH } from "../../games/duck-race/duckRaceCanvas";
+import { prepareDuckRace } from "../../games/duck-race/duckRaceEngine";
 import { fortunaAudio } from "../audio/audioEngine";
 import { gameGuides } from "./tutorialContent";
 import { useTutorialDialog } from "./useTutorialDialog";
 
-const demoGames: PlayableGameId[] = ["roulette", "cards", "marbles", "ducks"];
+const demoGames: PlayableGameId[] = ["roulette", "cards", "marbles", "ducks", "duck-race"];
 const gameIcons = {
   roulette: CircleDot,
   cards: Layers3,
   marbles: Gem,
   ducks: Bird,
+  "duck-race": Waves,
 };
 
 const demoPeople = ["Ana", "Bruno", "Camila", "Diego"];
@@ -83,6 +87,23 @@ function CardPractice({ step }: { step: number }) {
   );
 }
 
+function DuckRiverDemo({ step }: { step: number }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [race] = useState(() => prepareDuckRace(demoPeople.map((name, index) => ({
+    id: name, name, color: ["#c05856", "#527fae", "#5f9174", "#9268ad"][index],
+  })), "direct", "dr1-demo-river"));
+
+  useEffect(() => {
+    const context = canvasRef.current?.getContext("2d");
+    if (!context) return;
+    const incident = race.swimmers.flatMap(swimmer => swimmer.incidents).find(event => event.kind === "caught" || event.kind === "injured");
+    const times = [0, race.durationMs * 0.16, incident ? incident.at + 160 : race.durationMs * 0.46, race.durationMs];
+    createDuckRiverPainter(race)(context, times[step], false, step === 3 ? race.selected.participant.id : undefined);
+  }, [race, step]);
+
+  return <div className="game-demo-scene demo-duck-race" aria-hidden="true"><canvas ref={canvasRef} width={DUCK_RIVER_WIDTH} height={DUCK_RIVER_HEIGHT} /></div>;
+}
+
 function DemoScene({ game, step }: { game: PlayableGameId; step: number }) {
   if (game === "roulette") {
     if (step === 0) return <ParticipantPractice />;
@@ -94,6 +115,7 @@ function DemoScene({ game, step }: { game: PlayableGameId; step: number }) {
   if (game === "marbles") {
     return <div className={`game-demo-scene demo-marbles demo-step-${step}`} aria-hidden="true"><div className="demo-track" /><i /><i /><i /><span className="demo-power">✦</span></div>;
   }
+  if (game === "duck-race") return <DuckRiverDemo step={step} />;
   return <div className={`game-demo-scene demo-ducks demo-step-${step}`} aria-hidden="true"><div className="demo-trees"><i /><i /><i /><i /></div><div className="demo-grass" /><span className="demo-duck">◆</span><span className="demo-duck">◆</span><span className="demo-duck">◆</span></div>;
 }
 

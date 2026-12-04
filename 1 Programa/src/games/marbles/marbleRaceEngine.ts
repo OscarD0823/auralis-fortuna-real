@@ -1,6 +1,6 @@
 import type { DrawMode, MarbleDifficulty, MarbleFinishRule, Participant } from "../../core/types";
 import { buildMarbleGuide, marbleLayoutIds, type MarbleLayout } from "./marbleTrackLayouts.ts";
-import { activeMarbleWeather, marbleWeatherEnvelope, marbleWeatherTime, scheduleMarbleWeather } from "./marbleWeather.ts";
+import { activeMarbleWeather, marbleWeatherAtProgress, marbleWeatherEnvelope, marbleWeatherTime, scheduleMarbleWeather } from "./marbleWeather.ts";
 
 export type MarblePower = "boost" | "shield" | "freeze" | "reverse" | "giant" | "tiny" | "restart";
 export type TrackObstacleType = "spinner" | "bumpers" | "gate" | "boost" | "ice" | "portal" | "hammer" | "funnel";
@@ -67,7 +67,8 @@ export interface MarbleTrackEvent {
   startProgress: number;
   endProgress: number;
   intensity: number;
-  /** Race clock, excluding the camera introduction. Absent on legacy static tracks. */
+  flowDirection?: -1 | 1;
+  /** Race clock for older tracks whose weather affected the entire field. */
   startsAtMs?: number;
   durationMs?: number;
 }
@@ -271,6 +272,10 @@ export const marbleDifficultyConfig: Record<MarbleDifficulty, DifficultyConfig> 
 // The seed also identifies the geometry so a saved commitment reconstructs
 // the same map, including rounds created with the older UUID-only seeds.
 export const MARBLE_GEOMETRY_V3_PREFIX = "m3-";
+export const MARBLE_LOCAL_WEATHER_PREFIX = "m4-";
+
+const hasLocalWeather = (seed: string) => seed.startsWith(MARBLE_LOCAL_WEATHER_PREFIX);
+const hasRevisedGeometry = (seed: string) => hasLocalWeather(seed) || seed.startsWith(MARBLE_GEOMETRY_V3_PREFIX);
 const marbleGeometryV3 = {
   easy: { width: 92, height: 5.6, gradeVariation: 0.12 },
   medium: { width: 76, height: 12.5, gradeVariation: 0.5 },
@@ -419,7 +424,7 @@ export const createMarbleSeed = () => {
   if (typeof crypto === "undefined" || !("randomUUID" in crypto)) {
     throw new Error("Este equipo no ofrece una fuente criptográfica segura para Canicas.");
   }
-  return MARBLE_GEOMETRY_V3_PREFIX + crypto.randomUUID();
+  return MARBLE_LOCAL_WEATHER_PREFIX + crypto.randomUUID();
 };
 
 interface ModuleGeometryDefinition {
@@ -587,7 +592,8 @@ export const generateMarbleTrack = (
   difficulty: MarbleDifficulty = "medium",
 ): MarbleTrack => {
   const config = marbleDifficultyConfig[difficulty];
-  const geometry = seed.startsWith(MARBLE_GEOMETRY_V3_PREFIX) ? marbleGeometryV3[difficulty] : undefined;
+  const localWeather = hasLocalWeather(seed);
+  const geometry = hasRevisedGeometry(seed) ? marbleGeometryV3[difficulty] : undefined;
   const trackWidth = geometry?.width ?? config.trackWidth;
   const random = seededRandom(`track-${difficulty}-${seed}`);
   const plans: SectionPlan[] = Array.from({ length: config.sectionCount }, (_, index) => {
@@ -757,23 +763,29 @@ export const generateMarbleTrack = (
   });
   const eventTypes: MarbleTrackEventType[] = difficulty === "easy"
     ? ["freeze", "river"]
-    : difficulty === "medium"
+    : localWeather
+      ? ["freeze", "river", "tornado"]
+      : difficulty === "medium"
       ? ["freeze", "river", "tornado", "quake"]
       : ["quake", "tornado", "freeze", "river"];
   const eventIndexes = pickSpreadIndexes(config.eventCount, sections.length, random);
+  const firstWeather = localWeather ? Math.floor(random() * eventTypes.length) : 0;
   const events = eventIndexes.map((sectionIndex, index) => {
     const section = sections[sectionIndex];
-    const progress = section.startProgress + (section.endProgress - section.startProgress) * (0.42 + random() * 0.18);
-    const type = eventTypes[(index + Math.floor(random() * eventTypes.length)) % eventTypes.length];
+    const span = section.endProgress - section.startProgress;
+    const progress = section.startProgress + span * (0.42 + random() * 0.18);
+    const type = eventTypes[(index + (localWeather ? firstWeather : Math.floor(random() * eventTypes.length))) % eventTypes.length];
     const metadata = TRACK_EVENT_LIBRARY[type];
-    const halfWindow = difficulty === "easy" ? 0.027 : difficulty === "medium" ? 0.024 : 0.021;
+    const halfWindow = localWeather ? Math.min(0.034, span * 0.31)
+      : difficulty === "easy" ? 0.027 : difficulty === "medium" ? 0.024 : 0.021;
     return {
       ...metadata,
       id: `event-${index}-${hashSeed(`${seed}-event-${type}-${index}`).toString(16)}`,
       progress,
-      startProgress: clamp(progress - halfWindow, 0.05, 0.92),
-      endProgress: clamp(progress + halfWindow, 0.08, 0.95),
+      startProgress: localWeather ? progress - halfWindow : clamp(progress - halfWindow, 0.05, 0.92),
+      endProgress: localWeather ? progress + halfWindow : clamp(progress + halfWindow, 0.08, 0.95),
       intensity: roundPoint((difficulty === "easy" ? 0.66 : difficulty === "medium" ? 0.84 : 1.04) + random() * 0.18),
+      ...(localWeather && type === "river" ? { flowDirection: random() < 0.5 ? -1 : 1 } : {}),
     } satisfies MarbleTrackEvent;
   });
   const checkpoints = zones.slice(0, -1).map((zone) => zone.endProgress);
@@ -942,7 +954,9 @@ export const prepareMarbleRace = (
     ? racers.reduce((best, racer) => racer.durationMs < best.durationMs ? racer : best)
     : racers.reduce((last, racer) => racer.durationMs > last.durationMs ? racer : last);
 
-  track.events = scheduleMarbleWeather(track.events, Math.min(...racers.map(racer => racer.durationMs)), seededRandom(`weather-v1-${difficulty}-${seed}`));
+  if (!hasLocalWeather(seed)) {
+    track.events = scheduleMarbleWeather(track.events, Math.min(...racers.map(racer => racer.durationMs)), seededRandom(`weather-v1-${difficulty}-${seed}`));
+  }
 
   return { track, racers, selected, mode, difficulty, finishRule };
 };
@@ -969,7 +983,7 @@ const createTrackMotionProfile = (track: MarbleTrack): TrackMotionProfile => {
   const sampleCount = Math.max(240, track.sections.length * 10);
   const progress = Array.from({ length: sampleCount }, (_, index) => index / (sampleCount - 1));
   const normalizedTime = [0];
-  const revisedGeometry = track.seed.startsWith(MARBLE_GEOMETRY_V3_PREFIX);
+  const revisedGeometry = hasRevisedGeometry(track.seed);
   const curveBraking = revisedGeometry ? 0.14 + track.risk * 0.055 : 0.3;
   const obstacleSpeed = revisedGeometry ? 0.96 - track.risk * 0.06 : 0.78;
   let accumulatedTime = 0;
@@ -987,7 +1001,7 @@ const createTrackMotionProfile = (track: MarbleTrack): TrackMotionProfile => {
     const obstacleDrag = track.obstacles.some((obstacle) => Math.abs(obstacle.progress - currentProgress) < 0.012)
       ? obstacleSpeed
       : 1;
-    const event = track.events.find((item) => item.startsAtMs === undefined && currentProgress >= item.startProgress && currentProgress <= item.endProgress);
+    const event = marbleWeatherAtProgress(track.events, currentProgress);
     const eventEnvelope = event ? Math.sin(Math.PI * (currentProgress - event.startProgress) / Math.max(0.0001, event.endProgress - event.startProgress)) * event.intensity : 0;
     const eventDrag = event?.type === "freeze" ? 0.62 : event?.type === "river" ? 0.5 : event?.type === "tornado" ? 0.38 : 0.25;
     const eventSpeed = Math.max(0.28, 1 - eventEnvelope * eventDrag);
@@ -1113,14 +1127,13 @@ export const getMarbleMotion = (
   const unadjustedProgress = profileProgressAtTime(track, weatherTime * weatherTime * (2 - weatherTime));
   const beforeRecoveryProgress = powerOnlyProgress(racer, track, raw);
   const section = sectionAtProgress(track, progress);
-  const activeTrackEvent = raw >= 1 ? null : activeMarbleWeather(track.events, elapsedMs) ?? track.events.find((event) =>
-    event.startsAtMs === undefined && progress >= event.startProgress && progress <= event.endProgress,
-  ) ?? null;
+  const activeTrackEvent = raw >= 1 ? null : activeMarbleWeather(track.events, elapsedMs) ?? marbleWeatherAtProgress(track.events, progress);
   const eventLocal = activeTrackEvent
     ? clamp((progress - activeTrackEvent.startProgress) / Math.max(0.0001, activeTrackEvent.endProgress - activeTrackEvent.startProgress), 0, 1)
     : 0;
   const eventEnvelope = activeTrackEvent ? (activeTrackEvent.startsAtMs === undefined
     ? Math.sin(eventLocal * Math.PI) : marbleWeatherEnvelope(activeTrackEvent, elapsedMs)) * activeTrackEvent.intensity : 0;
+  const localWeather = activeTrackEvent?.startsAtMs === undefined;
   const deltaRaw = 0.0015;
   const before = powerAdjustedProgress(racer, track, Math.max(0, raw - deltaRaw));
   const after = powerAdjustedProgress(racer, track, Math.min(1, raw + deltaRaw));
@@ -1162,11 +1175,11 @@ export const getMarbleMotion = (
     ? Math.sin(elapsedMs / 34 + racer.number * 2.17) * (1.8 + track.risk * 0.3)
     : 0;
   const trackEventDrift = activeTrackEvent?.type === "freeze"
-    ? Math.sin(elapsedMs / 76 + racer.number * 0.91) * 1.55 * eventEnvelope
+    ? (localWeather ? racer.recoveryDirection * (0.95 + 0.5 * eventLocal) : Math.sin(elapsedMs / 76 + racer.number * 0.91) * 1.55) * eventEnvelope
     : activeTrackEvent?.type === "river"
-      ? (0.9 + Math.sin(elapsedMs / 125 + racer.number) * 0.55) * racer.recoveryDirection * eventEnvelope
+      ? (localWeather ? 1.52 : 0.9 + Math.sin(elapsedMs / 125 + racer.number) * 0.55) * (activeTrackEvent.flowDirection ?? racer.recoveryDirection) * eventEnvelope
       : activeTrackEvent?.type === "tornado"
-        ? Math.sin(elapsedMs / 42 + racer.number * 1.31) * 2.75 * eventEnvelope
+        ? Math.sin((localWeather ? eventLocal * Math.PI * 2 : elapsedMs / 42) + racer.number * 1.31) * 2.75 * eventEnvelope
         : activeTrackEvent?.type === "quake"
           ? Math.sin(elapsedMs / 23 + racer.number * 2.7) * 1.9 * eventEnvelope
           : 0;
@@ -1183,7 +1196,7 @@ export const getMarbleMotion = (
   const sectionLocal = clamp((progress - section.startProgress) / sectionSpan, 0, 1);
   const connectorBounce = Math.sin(sectionLocal * Math.PI * 2) * 0.012 * Math.min(1, velocity * 9);
   const eventLift = activeTrackEvent?.type === "tornado"
-    ? eventEnvelope * (0.18 + Math.abs(Math.sin(elapsedMs / 58 + racer.number)) * 0.28)
+    ? eventEnvelope * (localWeather ? 0.46 + Math.sin(eventLocal * Math.PI) * 0.18 : 0.18 + Math.abs(Math.sin(elapsedMs / 58 + racer.number)) * 0.28)
     : activeTrackEvent?.type === "quake"
       ? Math.abs(Math.sin(elapsedMs / 25 + racer.number)) * eventEnvelope * 0.12
       : activeTrackEvent?.type === "river"

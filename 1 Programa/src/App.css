@@ -2502,7 +2502,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .marble-event-feed__event--giant { color: #ffd775; }
 .marble-event-feed__event--tiny { color: #d9a0ff; }
 .marble-event-feed__event--river { color: #6cc8ff; }
-.marble-event-feed__event--tornado { color: #d9a0ff; }
+.marble-event-feed__event--tornado { color: #e6c9a2; }
 .marble-event-feed__event--quake { color: #ff9a73; }
 .marble-map-stamp { position: absolute; z-index: 4; right: 15px; bottom: 14px; min-width: 120px; padding: 8px 10px; border: 1px solid rgba(246,189,53,.24); border-radius: 9px; background: rgba(2,8,11,.86); box-shadow: 0 8px 24px rgba(0,0,0,.48); pointer-events: none; }
 .marble-map-stamp span, .marble-map-stamp strong, .marble-map-stamp small { display: block; }
@@ -2526,7 +2526,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .marble-power-quick--tiny { color: #d9a0ff; }
 .marble-power-quick--event-freeze { color: #a9edff; }
 .marble-power-quick--event-river { color: #6cc8ff; }
-.marble-power-quick--event-tornado { color: #d9a0ff; }
+.marble-power-quick--event-tornado { color: #e6c9a2; }
 .marble-power-quick--event-quake { color: #ff9a73; }
 .marble-controls { min-height: 78px; display: grid; grid-template-columns: minmax(300px, 1fr) minmax(260px, 390px) minmax(170px, 1fr); align-items: center; gap: 10px; }
 .marble-regenerate { justify-self: end; }
@@ -2637,7 +2637,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 }
 
 /* Pinball Real 3D */
-.game-options--large { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.game-options--large { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .pinball-control-choice { margin-top: 10px; padding: 9px; border: 1px solid rgba(9,224,223,.2); border-radius: 11px; background: linear-gradient(105deg, rgba(9,224,223,.065), rgba(3,13,18,.8)); }
 .pinball-control-choice__heading { display: flex; align-items: center; gap: 8px; color: var(--cyan); }
 .pinball-control-choice__heading span, .pinball-control-choice__heading strong, .pinball-control-choice__heading small { display: block; }
@@ -2762,7 +2762,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 }
 
 @media (min-width: 1281px) {
-  .game-options--large { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .game-options--large { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
 
 /* Accesibilidad y reflujo: ningún panel informativo desaparece por zoom o ancho. */
@@ -3118,7 +3118,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .game-demo-modal__title h2 { margin: 3px 0 0; color: white; font: 850 22px/1 "Montserrat",sans-serif; }
 .game-demo-modal__title em { padding: 5px 8px; border: 1px solid rgba(9,224,223,.28); border-radius: 99px; color: var(--cyan); background: rgba(9,224,223,.06); font-size: 12px; font-style: normal; font-weight: 900; }
 .game-demo-modal__title em.is-beta { color: var(--gold); border-color: rgba(246,189,53,.32); background: rgba(246,189,53,.07); }
-.game-demo-tabs { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; padding: 8px; border-bottom: 1px solid rgba(113,168,181,.13); background: rgba(0,0,0,.14); }
+.game-demo-tabs { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 6px; padding: 8px; border-bottom: 1px solid rgba(113,168,181,.13); background: rgba(0,0,0,.14); }
 .game-demo-tabs button { min-width: 0; min-height: 42px; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; border: 1px solid rgba(113,168,181,.15); border-radius: 8px; color: #789198; background: rgba(4,15,21,.7); font-size: 12px; font-weight: 800; cursor: pointer; }
 .game-demo-tabs button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .game-demo-tabs button small { color: var(--gold); font-size: 12px; }
@@ -3210,6 +3210,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .demo-marbles.demo-step-3 .demo-power { animation: tutorial-beacon .8s ease-in-out infinite; }
 
 .demo-ducks { background: linear-gradient(#07222b 0 55%,#17340d 56%,#071307); }
+.game-demo-scene.demo-duck-race { display: grid; align-content: center; background: #142c25; }
+.demo-duck-race canvas { display: block; width: 100%; height: auto; }
 .demo-trees { position: absolute; inset: 5% 0 32%; display: flex; align-items: flex-end; justify-content: space-around; }
 .demo-trees i { width: 56px; height: 145px; border-radius: 50% 50% 9px 9px; background: radial-gradient(ellipse at 50% 18%,#2b7320 0 30%,transparent 31%),radial-gradient(ellipse at 25% 40%,#174e1c 0 34%,transparent 35%),linear-gradient(90deg,transparent 43%,#5f3519 44% 57%,transparent 58%); filter: drop-shadow(0 9px 9px #000); }
 .demo-grass { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: 37%; background: repeating-linear-gradient(78deg,transparent 0 8px,#326b17 9px 12px,transparent 13px 18px),linear-gradient(transparent,#0b2206 55%); }
@@ -3284,7 +3286,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   .game-demo-modal__title > span { width: 37px; height: 37px; }
   .game-demo-modal__title h2 { font-size: 17px; }
   .game-demo-modal__title em { display: none; }
-  .game-demo-tabs { gap: 3px; padding: 6px; }
+  .game-demo-tabs { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 3px; padding: 6px; }
   .game-demo-tabs button { min-height: 56px; flex-direction: column; gap: 4px; padding: 4px; }
   .game-demo-modal__content { padding: 10px; }
   .game-demo-copy h3 { font-size: 21px; }

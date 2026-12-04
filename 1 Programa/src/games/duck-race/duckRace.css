@@ -1,0 +1,131 @@
+.duck-race {
+  width: 100%;
+  max-width: 1520px;
+  margin-inline: auto;
+  --river-ink: #f4ecd2;
+  --river-muted: #b1c7b4;
+  --river-border: #779d812e;
+}
+
+.duck-race__heading { margin-bottom: 16px; }
+.duck-race__heading h1 { color: var(--river-ink); }
+.duck-race__heading .eyebrow { color: #acd1ba; }
+.game-option--duck-race.is-active { color: #cff0b3; border-color: #87b393; background: #1c362e; }
+.duck-race__layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(253px, 300px); align-items: start; gap: 16px; }
+.duck-race__main, .duck-race__ranking, .duck-race__events {
+  min-width: 0;
+  border: 1px solid var(--river-border);
+  border-radius: 15px;
+  background: #132923;
+  color: var(--river-ink);
+}
+.duck-race__status {
+  min-height: 48px;
+  padding: 10px 15px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  color: #dce9d2;
+  font-weight: 700;
+  font-size: .84rem;
+}
+.duck-race__status span:first-child,
+.duck-race__actions span { display: inline-flex; align-items: center; gap: 8px; }
+.duck-race__status svg { color: #9adac7; }
+.duck-race__water-status { color: #b9cdb7; border-left: 1px solid #64887770; padding-left: 8px; }
+.duck-race__clock { font-variant-numeric: tabular-nums; color: #b9cdb7; white-space: nowrap; }
+.duck-race__arena { overflow: hidden; border-block: 1px solid var(--river-border); background: #3d6e60; }
+.duck-race__arena canvas { width: 100%; height: auto; aspect-ratio: 2 / 1; display: block; }
+.duck-race__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  list-style: none;
+  padding: 11px 15px;
+  margin: 0;
+  color: var(--river-muted);
+  font-size: .74rem;
+}
+.duck-race__legend li { display: inline-flex; align-items: center; gap: 6px; }
+.duck-race__legend i { width: 14px; height: 7px; border-radius: 4px; display: inline-block; border: 1px solid #f8f0d347; }
+.duck-race__key--fast { background: #94d9c3; }
+.duck-race__key--slow { background: #4b7790; }
+.duck-race__key--obstacle { background: #bf9a71; }
+.duck-race__key--turtle { background: #ab925b; }
+.duck-race__key--crocodile { background: #899a5d; }
+.duck-race__actions { display: flex; gap: 12px 18px; align-items: center; flex-wrap: wrap; padding: 4px 15px 14px; }
+.duck-race__actions span { color: var(--river-muted); font-size: .81rem; }
+.duck-race__follow {
+  min-height: 44px;
+  max-width: min(210px, 100%);
+  margin-left: auto;
+  padding: 7px 10px;
+  border: 1px solid #648877;
+  border-radius: 8px;
+  background: #1c362e;
+  color: var(--river-ink);
+  font-family: inherit;
+  font-size: .82rem;
+  font-weight: 600;
+}
+.duck-race__follow:focus-visible { outline: 2px solid #e6dc9a; outline-offset: 3px; }
+.duck-race__actions .duck-race__start { min-width: 166px; width: auto; min-height: 44px; padding-inline: 18px; background: #dce9be; color: #253c27; border-color: #d3e1b4; }
+.duck-race__actions .duck-race__start:hover:not(:disabled) { background: #f1f1cc; }
+.duck-race__error { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 15px; color: #ffbea9; }
+
+.duck-race__results { display: grid; gap: 13px; min-width: 0; }
+.duck-race__ranking, .duck-race__events { padding: 13px; }
+.duck-race__results h2 {
+  margin: 0 0 11px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--river-ink);
+  font-size: .94rem;
+}
+.duck-race__results h2 svg { color: #d5dca7; }
+.duck-race__swimmers, .duck-race__events ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.duck-race__swimmers { max-height: 290px; overflow: auto; scrollbar-width: thin; scrollbar-color: #69846d #162f28; }
+.duck-race__swimmers li {
+  display: grid;
+  grid-template-columns: 23px 9px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 4px 7px;
+  border-radius: 5px;
+  background: #1c362e;
+}
+.duck-race__swimmers li i { width: 8px; height: 8px; border-radius: 50%; }
+.duck-race__swimmers li[data-followed] { box-shadow: inset 3px 0 #dfc983; background: #364438; }
+.duck-race__swimmers li strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .79rem; }
+.duck-race__swimmers li strong small { color: #a7bda9; font-size: .66rem; }
+.duck-race__rank, .duck-race__swimmers li em { color: var(--river-muted); font-size: .72rem; font-style: normal; }
+.duck-race__swimmers li[data-status="out"] em { color: #ffb3a0; }
+.duck-race__swimmers li[data-status="injured"] em { color: #ffdc9b; }
+.duck-race__swimmers li[data-status="finished"] em { color: #b9e899; }
+.duck-race__restart { margin-top: 10px; font-size: .76rem; }
+.duck-race__events li { display: grid; gap: 3px; padding: 6px 8px; border-left: 2px solid #77988c; }
+.duck-race__events li[data-incident="fast"] { border-color: #9bd8b8; }
+.duck-race__events li[data-incident="log"], .duck-race__events li[data-incident="rock"], .duck-race__events li[data-incident="turtle"], .duck-race__events li[data-incident="injured"] { border-color: #d4a673; }
+.duck-race__events li[data-incident="caught"] { border-color: #dd826e; }
+.duck-race__events li strong { font-size: .75rem; }
+.duck-race__events li span, .duck-race__events p { font-size: .75rem; line-height: 1.4; color: var(--river-muted); margin: 0; }
+.duck-race__sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.duck-race__final { padding: 30px 18px; text-align: center; }
+.duck-race__final button { margin-top: 13px; }
+
+@media (max-width: 1010px) {
+  .duck-race__layout { grid-template-columns: minmax(0, 1fr); }
+  .duck-race__results { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+
+@media (max-width: 550px) {
+  .duck-race__results { grid-template-columns: minmax(0, 1fr); }
+  .duck-race__heading .compact-prize { display: none; }
+  .duck-race__swimmers { max-height: 220px; }
+  .duck-race__legend { gap: 7px 11px; }
+  .duck-race__follow { width: 100%; max-width: none; margin-left: 0; }
+  .duck-race__status { font-size: .75rem; }
+}

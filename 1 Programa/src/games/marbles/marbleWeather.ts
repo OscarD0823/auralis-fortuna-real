@@ -28,6 +28,9 @@ export const activeMarbleWeather = (events: readonly MarbleTrackEvent[], elapsed
   events.find(event => event.startsAtMs !== undefined && elapsedMs >= event.startsAtMs
     && elapsedMs < event.startsAtMs + (event.durationMs ?? 0)) ?? null;
 
+export const marbleWeatherAtProgress = (events: readonly MarbleTrackEvent[], progress: number) =>
+  events.find(event => event.startsAtMs === undefined && progress >= event.startProgress && progress <= event.endProgress) ?? null;
+
 const weatherDrag = { freeze: 0.4, river: 0.48, tornado: 0.34, quake: 0.28 };
 
 /** Exact integral of the smooth slowdown, independent of FPS or tab suspension. */
