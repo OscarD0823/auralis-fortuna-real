@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Download, Globe, Smartphone } from "lucide-react";
+import { Download, Globe, RefreshCw, Smartphone } from "lucide-react";
 import { PROJECT_DOWNLOADS, PROJECT_WEBSITE } from "../project";
 import "./webApp.css";
 
@@ -60,10 +60,10 @@ export function WebAppPanel() {
     <div className="web-app-panel__actions">
       {!installed && <button type="button" onClick={() => void install()}><Smartphone size={16} /> Instalar web</button>}
       <a href={PROJECT_DOWNLOADS} target="_blank" rel="noopener noreferrer" title="Programa para Windows 10/11 de 64 bits"><Download size={16} /> Descargar para PC</a>
-
+      {import.meta.env.PROD && <a href={`${import.meta.env.BASE_URL}jugar.html`}><RefreshCw size={16} /> Abrir versión actual</a>}
     </div>
     {help && <p>En Edge o Chrome abre el menú y elige «Instalar aplicación». En iPhone/iPad: Safari → Compartir → Añadir a pantalla de inicio. La opción depende del navegador. La voz Daniela High está integrada en Windows; la web utiliza las voces del navegador. El historial web y el de Windows son independientes.</p>}
-    {waiting && <p role="status">Hay una nueva versión web preparada. Termina tus partidas, cierra todas las ventanas de Auralis Fortuna Real y vuelve a abrirla para actualizar. No se recargará ninguna partida automáticamente.</p>}
+    {waiting && <p role="status">Hay una nueva versión web preparada. Cuando termines tu partida, usa «Abrir versión actual».</p>}
     {notice && <p role="status">{notice}</p>}
     <a className="web-privacy" href={`${import.meta.env.BASE_URL}privacidad.html`} target="_blank" rel="noopener noreferrer">Privacidad y funcionamiento sin conexión</a>
   </section>;

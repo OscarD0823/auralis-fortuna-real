@@ -10,6 +10,8 @@ const result = spawnSync(process.execPath, ["node_modules/vite/bin/vite.js", "bu
 });
 if (result.status !== 0) process.exit(result.status ?? 1);
 const root = "dist-web";
+// This entry also works when a worker from an older installation still serves its cached home page.
+writeFileSync(join(root, "jugar.html"), readFileSync(join(root, "index.html")));
 const walk = dir => readdirSync(dir, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)]);
 const paths = walk(root).filter(path => !path.endsWith(".map"));
 const files = paths.map(path => base + relative(root, path).replaceAll("\\", "/"));
@@ -30,8 +32,20 @@ self.addEventListener("activate", event => event.waitUntil((async () => {
 self.addEventListener("fetch", event => {
   const url = new URL(event.request.url);
   if (event.request.method !== "GET" || url.origin !== self.location.origin || !url.pathname.startsWith(BASE)) return;
-  if (event.request.mode === "navigate" && (url.pathname === BASE || url.pathname === BASE + "index.html")) {
-    event.respondWith(caches.open(CACHE).then(async cache => (await cache.match(BASE + "index.html")) || fetch(event.request)));
+  if (event.request.mode === "navigate" && [BASE, BASE + "index.html", BASE + "jugar.html"].includes(url.pathname)) {
+    event.respondWith((async () => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 4500);
+      try {
+        const fresh = await fetch(event.request, { cache: "no-store", signal: controller.signal });
+        if (fresh.ok) return fresh;
+      } catch {
+        // The installed build remains playable without a connection.
+      } finally {
+        clearTimeout(timeout);
+      }
+      return (await (await caches.open(CACHE)).match(BASE + "index.html")) || fetch(event.request);
+    })());
   } else if (FILES.includes(url.pathname)) {
     event.respondWith(caches.open(CACHE).then(async cache => (await cache.match(url.pathname)) || fetch(event.request)));
   }

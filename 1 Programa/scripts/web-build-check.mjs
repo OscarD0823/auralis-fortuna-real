@@ -41,6 +41,7 @@ const foreignCache = new Map([['example', 'unrelated app data']]);
 const cacheStore = new Map([['caja-fantasma-v1', foreignCache], ['fortuna-real-web-old', new Map()]]);
 let claimed = 0;
 let precached = [];
+let online = false;
 const caches = {
   async open(name) {
     if (!cacheStore.has(name)) cacheStore.set(name, saved);
@@ -63,8 +64,12 @@ const caches = {
 };
 const worker = read('dist-web/sw.js');
 runInNewContext(worker, {
-  URL, caches,
-  fetch() { throw new Error('OFFLINE'); },
+  URL, caches, AbortController, setTimeout, clearTimeout,
+  fetch(_request, options) {
+    if (!online) throw new Error('OFFLINE');
+    assert.equal(options.cache, 'no-store');
+    return { ok: true, text: 'fresh application' };
+  },
   self: {
     location: { origin },
     clients: { async claim() { claimed++; } },
@@ -92,7 +97,9 @@ async function request(path, mode = 'cors', method = 'GET') {
   });
   return response;
 }
-for (const path of [base, base + '?game=cards', base + 'index.html']) {
+const entryPoints = [base, base + '?game=cards', base + 'index.html', base + 'jugar.html'];
+assert.equal(read('dist-web/jugar.html'), index);
+for (const path of entryPoints) {
   assert.equal(await request(path, 'navigate'), `cached:${base}index.html`);
 }
 for (const path of precached) assert.equal(await request(path), `cached:${path}`);
@@ -101,4 +108,6 @@ for (const path of ['/auralis-caja-fantasma/', base + 'api/room', 'https://githu
 }
 assert.equal(await request(base, 'navigate', 'POST'), undefined);
 assert.equal(await request(base + 'missing.js'), undefined);
-console.log(JSON.stringify({ status: 'passed', offlineAssets: precached.length, cachedNavigation: true, nativeOutputSeparate: true, pinballRetired: true, foreignCachesPreserved: true, noForcedUpdates: true }));
+online = true;
+for (const path of entryPoints) assert.equal((await request(path, 'navigate')).text, 'fresh application');
+console.log(JSON.stringify({ status: 'passed', offlineAssets: precached.length, freshNavigation: true, cachedNavigation: true, nativeOutputSeparate: true, pinballRetired: true, foreignCachesPreserved: true, noForcedUpdates: true }));
