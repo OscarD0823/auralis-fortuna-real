@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import type { Participant } from "../src/core/types.ts";
 import {
-  DUCK_INJURY_SPEED, createDuckRaceSeed, duckHazardProgress, duckSwimmerPosition, duckSwimmerStatus, getDuckRiverFeatures, isDuckWaterway, prepareDuckRace,
+  DUCK_INJURY_SPEED, createDuckRaceSeed, duckHazardProgress, duckSwimmerPosition, duckSwimmerStatus, getDuckRiverFeatures,
+  isDuckWaterway, prepareDuckRace, resizeDuckRaceSeed,
   type DuckIncidentKind,
 } from "../src/games/duck-race/duckRaceEngine.ts";
-import { createDuckRiverCourse } from "../src/games/duck-race/duckRiverCourse.ts";
+import { createDuckRiverCourse, duckDistanceRange } from "../src/games/duck-race/duckRiverCourse.ts";
 
 const roster = (count: number): Participant[] => Array.from({ length: count }, (_, index) => ({
   id: `p-${index}`, name: `Pato ${index}`, color: "#9ab993",
@@ -12,13 +13,15 @@ const roster = (count: number): Participant[] => Array.from({ length: count }, (
 const observed = new Set<DuckIncidentKind>();
 const layouts = new Set<string>();
 const hazardOrders = new Set<string>();
-assert.match(createDuckRaceSeed(), /^dr4-/);
+assert.match(createDuckRaceSeed(), /^dr5-delta-240-/);
 assert.equal(prepareDuckRace(roster(4), "direct", "dr1-resume-river").commitmentId,
   "RDP-0C6E57C7C2344CDFE12607E38E1E7431FFA4B239CBC34F69B8C832590EEAF655");
 assert.equal(prepareDuckRace(roster(4), "direct", "dr2-resume-river").commitmentId,
   "RDP-5118C0F86202166E4D65105F540E128B6C1E0D516B263C244B0198023152CBA6");
 assert.equal(prepareDuckRace(roster(3).map((person, index) => ({ ...person, id: "abc"[index] })),
   "direct", "dr3-narrows-resume-river").commitmentId, "RDP-F8748A15BC881372E828DE2E32ADFC7504E4AA5FECA72C5AA93106F48654A20D");
+assert.equal(prepareDuckRace(roster(4), "direct", "dr4-delta-resume-river").commitmentId,
+  "RDP-F708D91402511F64E02C0A756D13A779EEF6E7D06A04D0BBFE1148A2DF9F57F7");
 let checked = 0;
 for (const count of [2, 12, 200]) {
   const participants = roster(count);
@@ -178,6 +181,41 @@ for (const layout of ["backwater", "meanders", "narrows", "delta", "gorge"] as c
 }
 assert.ok(racesWithOvertakes >= 18 && racesWithLateOvertakes >= 8);
 
+let measuredCourses = 0;
+for (const layout of ["backwater", "meanders", "narrows", "delta", "gorge"] as const) {
+  const originalSeed = `dr5-${layout}-240-length-test`;
+  const participants = roster(layout === "delta" ? 200 : 12);
+  const original = prepareDuckRace(participants, "direct", originalSeed);
+  let previousDuration = 0;
+  let previousExtent = 0;
+  for (const distanceMeters of [duckDistanceRange.min, 317, duckDistanceRange.max]) {
+    const seed = resizeDuckRaceSeed(originalSeed, { layout, distanceMeters });
+    const race = prepareDuckRace(participants, "direct", seed);
+    const course = createDuckRiverCourse(race);
+    assert.equal(seed, `dr5-${layout}-${distanceMeters}-length-test`);
+    assert.equal(race.distanceMeters, distanceMeters);
+    assert.ok(Math.abs(course.shortestDistance - distanceMeters) < .001);
+    assert.ok(course.longestDistance > course.shortestDistance);
+    const extent = course.at(1).x - course.at(0).x;
+    assert.ok(extent > previousExtent && race.durationMs > previousDuration, "Al aumentar los metros, deben crecer el cauce y el tiempo de nado.");
+    assert.deepEqual(race.forks, original.forks);
+    assert.deepEqual(race.features, original.features);
+    for (const [index, swimmer] of race.swimmers.entries()) {
+      assert.deepEqual(swimmer.incidents.map(event => event.featureId), original.swimmers[index].incidents.map(event => event.featureId));
+      assert.ok(swimmer.moves.every(move => move.endMs > move.startMs));
+      const first = swimmer.moves[0];
+      const speed = course.distanceBetween(first.start, first.end) * 1000 / (first.endMs - first.startMs);
+      assert.ok(speed >= 5.8 - .001 && speed <= 6.6 + .001);
+    }
+    assert.notEqual(race.commitmentId, original.commitmentId);
+    assert.deepEqual(prepareDuckRace(participants, "direct", seed), race);
+    previousDuration = race.durationMs;
+    previousExtent = extent;
+    measuredCourses += 1;
+  }
+}
+assert.throws(() => resizeDuckRaceSeed("dr5-delta-240-test", { layout: "delta", distanceMeters: 119 }), RangeError);
+
 const storage = new Map<string, string>();
 Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
   getItem: (key: string) => storage.get(key) ?? null,
@@ -187,12 +225,12 @@ Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
 const { useDrawStore, mergePersistedDrawState } = await import("../src/modules/participants/drawStore.ts");
 const initial = useDrawStore.getInitialState();
 
-for (const mode of ["direct", "elimination"] as const) {
+for (const [mode, seed] of [["direct", "dr4-delta-resume-river"], ["elimination", "dr3-narrows-resume-river"],
+  ["direct", "dr5-gorge-317-resume-river"]] as const) {
   useDrawStore.setState({ ...initial, participants: roster(4) });
   useDrawStore.getState().setGame("duck-race");
   useDrawStore.getState().setMode(mode);
   useDrawStore.getState().beginSession();
-  const seed = mode === "direct" ? "dr4-delta-resume-river" : "dr3-narrows-resume-river";
   const planned = prepareDuckRace(useDrawStore.getState().participants, mode, seed);
   useDrawStore.getState().commitRound({
     seed, commitmentId: planned.commitmentId,
@@ -203,6 +241,7 @@ for (const mode of ["direct", "elimination"] as const) {
   assert.equal(saved.activeSession?.game, "duck-race");
   const resumed = prepareDuckRace(saved.participants, saved.mode, saved.activeSession!.roundCommitment!.seed!);
   assert.equal(resumed.commitmentId, planned.commitmentId);
+  assert.equal(resumed.distanceMeters, planned.distanceMeters);
   useDrawStore.setState(saved);
   const result = useDrawStore.getState().recordSelection(resumed.selected.participant.id, resumed.selected.number, "Carrera de Patos", resumed.standings);
   assert.equal(result.game, "duck-race");
@@ -217,5 +256,5 @@ for (const mode of ["direct", "elimination"] as const) {
     assert.deepEqual(readSavedDraw().eliminatedIds, [planned.selected.participant.id]);
   }
 }
-console.log(JSON.stringify({ legacyRivers: checked, branchedRivers, racesWithOvertakes, racesWithLateOvertakes,
+console.log(JSON.stringify({ legacyRivers: checked, branchedRivers, measuredCourses, racesWithOvertakes, racesWithLateOvertakes,
   hazardOrders: hazardOrders.size, counts: [2, 12, 200], observed: [...observed], replayAndResults: true }));

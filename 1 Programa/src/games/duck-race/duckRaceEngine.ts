@@ -1,5 +1,6 @@
 import type { DrawMode, GameStanding, Participant } from "../../core/types.ts";
 import { sha256Hex } from "../../shared/crypto/sha256.ts";
+import { createDuckRiverCourse, duckDistanceRange, isDuckDistance, type DuckRiverCourse } from "./duckRiverCourse.ts";
 
 interface RiverSection {
   id: string;
@@ -26,9 +27,14 @@ const legacyRiverLayouts = ["meanders", "narrows", "backwater"] as const;
 type LegacyRiverLayout = typeof legacyRiverLayouts[number];
 const riverLayouts = [...legacyRiverLayouts, "delta", "gorge"] as const;
 export type DuckRiverLayout = typeof riverLayouts[number];
+export interface DuckRaceSettings {
+  layout: DuckRiverLayout;
+  distanceMeters: number;
+}
+export const defaultDuckRaceSettings: DuckRaceSettings = { layout: "delta", distanceMeters: duckDistanceRange.initial };
 export const duckRiverNames: Record<DuckRiverLayout, string> = {
-  backwater: "Remanso de los juncos", meanders: "Meandros del molino", narrows: "Cañón de las cascadas",
-  delta: "Delta de los islotes", gorge: "Garganta del azud",
+  delta: "Delta de los islotes", gorge: "Garganta del azud", backwater: "Remanso de los juncos",
+  meanders: "Meandros del molino", narrows: "Cañón de las cascadas",
 };
 
 export interface DuckRiverArm {
@@ -79,6 +85,7 @@ export interface DuckRacePlan {
   seed: string;
   features: DuckRiverFeature[];
   forks?: DuckRiverFork[];
+  distanceMeters?: number;
   swimmers: DuckSwimmer[];
   ranked: DuckSwimmer[];
   selected: DuckSwimmer;
@@ -119,8 +126,22 @@ const raceRandom = (seed: string) => {
   };
 };
 
-export const createDuckRaceSeed = (layout?: DuckRiverLayout) => `dr4-${layout ?? "random"}-${crypto.randomUUID()}`;
-const usesRiverForks = (seed: string) => seed.startsWith("dr4-");
+const readSizedSeed = (seed: string) => {
+  const match = /^dr5-([a-z]+)-(\d+)-(.+)$/.exec(seed);
+  if (!match) return undefined;
+  const layout = riverLayouts.find(item => item === match[1]);
+  const distanceMeters = Number(match[2]);
+  return layout && isDuckDistance(distanceMeters) ? { layout, distanceMeters, variant: match[3] } : undefined;
+};
+
+const sizedSeed = ({ layout, distanceMeters }: DuckRaceSettings, variant: string) => {
+  if (!isDuckDistance(distanceMeters)) throw new RangeError("La longitud del recorrido está fuera del intervalo permitido.");
+  return `dr5-${layout}-${distanceMeters}-${variant}`;
+};
+
+export const createDuckRaceSeed = (settings: DuckRaceSettings = defaultDuckRaceSettings) => sizedSeed(settings, crypto.randomUUID());
+export const resizeDuckRaceSeed = (seed: string, settings: DuckRaceSettings) => sizedSeed(settings, readSizedSeed(seed)?.variant ?? crypto.randomUUID());
+const usesRiverForks = (seed: string) => seed.startsWith("dr4-") || seed.startsWith("dr5-");
 export const usesTerrainRiver = (seed: string) => usesRiverForks(seed) || seed.startsWith("dr3-");
 
 const generateRiver = (random: () => number, varied: boolean): DuckRiverFeature[] => {
@@ -260,9 +281,10 @@ function simulateSwimmer(
   seed: string,
   mustEscape = false,
   forks: readonly DuckRiverFork[] = [],
+  distanceBetween?: DuckRiverCourse["distanceBetween"],
 ): DuckSwimmer {
   const random = raceRandom(JSON.stringify([seed, participant.id]));
-  const baseSpeed = forks.length ? .025 + random() * .0034 : .039 + random() * .01;
+  const baseSpeed = distanceBetween ? 5.8 + random() * .8 : forks.length ? .025 + random() * .0034 : .039 + random() * .01;
   const moves: SwimSegment[] = [];
   const incidents: DuckIncident[] = [];
   let progress = 0;
@@ -273,7 +295,8 @@ function simulateSwimmer(
   let activeArm: DuckRiverArm | undefined;
 
   const swimTo = (end: number, exitLane: number, waterSpeed = 1) => {
-    const duration = 1000 * (end - progress) / (baseSpeed * waterSpeed * (activeArm?.pace ?? 1) * (injured ? DUCK_INJURY_SPEED : 1));
+    const distance = distanceBetween ? distanceBetween(progress, end, activeArm?.id) : end - progress;
+    const duration = 1000 * distance / (baseSpeed * waterSpeed * (activeArm?.pace ?? 1) * (injured ? DUCK_INJURY_SPEED : 1));
     moves.push({ startMs: elapsed, endMs: elapsed + duration, start: progress, end, entryLane: lane, exitLane,
       ...(activeArm ? { arm: activeArm.id } : {}),
     });
@@ -375,23 +398,28 @@ export const prepareDuckRace = (participants: readonly Participant[], mode: Draw
   const varied = seed.startsWith("dr2-");
   const terrain = usesTerrainRiver(seed);
   const branched = usesRiverForks(seed);
-  const layoutRandom = raceRandom(`${seed}:river`);
+  const sized = seed.startsWith("dr5-") ? readSizedSeed(seed) ?? { ...defaultDuckRaceSettings, variant: seed } : undefined;
+  // Resizing keeps the same river and incidents while allowing travel times to follow the new distances.
+  const drawSeed = sized ? `dr5-${sized.layout}-${sized.variant}` : seed;
+  const layoutRandom = raceRandom(`${drawSeed}:river`);
   const pickLayout = <T extends DuckRiverLayout>(layouts: readonly T[], prefix: string) =>
     layouts.find(value => seed.startsWith(`${prefix}-${value}-`)) ?? layouts[Math.floor(layoutRandom() * layouts.length)];
-  const expandedLayout = branched ? pickLayout(riverLayouts, "dr4") : undefined;
+  const expandedLayout = sized?.layout ?? (branched ? pickLayout(riverLayouts, "dr4") : undefined);
   const terrainLayout = terrain && !branched ? pickLayout(legacyRiverLayouts, "dr3") : undefined;
   const expandedRiver = expandedLayout && generateBranchedRiver(expandedLayout, layoutRandom);
   const features = expandedRiver ? expandedRiver.features : terrainLayout ? generateTerrainRiver(terrainLayout, layoutRandom) : generateRiver(layoutRandom, varied);
   const forks = expandedRiver?.forks;
   const bend = (layoutRandom() - 0.5) * 0.44;
   const layout = expandedLayout ?? terrainLayout ?? (varied ? legacyRiverLayouts[Math.floor(layoutRandom() * legacyRiverLayouts.length)] : "meanders");
-  const swimmers = participants.map((participant, index) => simulateSwimmer(participant, index + 1, features, seed, false, forks));
+  const distanceMeters = sized?.distanceMeters;
+  const course = sized ? createDuckRiverCourse({ seed, features, layout, bend, forks, distanceMeters }) : undefined;
+  const swimmers = participants.map((participant, index) => simulateSwimmer(participant, index + 1, features, drawSeed, false, forks, course?.distanceBetween));
   if (swimmers.every(swimmer => swimmer.caught)) {
     // A race must crown a finisher. Draw the escape independently of roster order.
-    const escapeKey = (swimmer: DuckSwimmer) => sha256Hex(JSON.stringify([seed, "escape", swimmer.participant.id]));
+    const escapeKey = (swimmer: DuckSwimmer) => sha256Hex(JSON.stringify([drawSeed, "escape", swimmer.participant.id]));
     const escape = swimmers.map(swimmer => ({ swimmer, key: escapeKey(swimmer) }))
       .reduce((left, right) => left.key < right.key ? left : right).swimmer;
-    swimmers[escape.number - 1] = simulateSwimmer(escape.participant, escape.number, features, seed, true, forks);
+    swimmers[escape.number - 1] = simulateSwimmer(escape.participant, escape.number, features, drawSeed, true, forks, course?.distanceBetween);
   }
 
   const ranked = classifySwimmers(swimmers);
@@ -403,11 +431,13 @@ export const prepareDuckRace = (participants: readonly Participant[], mode: Draw
   }));
   const durationMs = Math.max(...swimmers.map(swimmer => swimmer.endMs));
   const commitmentId = `RDP-${sha256Hex(JSON.stringify({
-    version: branched ? 4 : terrain ? 3 : varied ? 2 : 1, seed, mode, result: selected.participant.id, standings,
+    version: sized ? 5 : branched ? 4 : terrain ? 3 : varied ? 2 : 1, seed, mode, result: selected.participant.id, standings,
     ...(varied || terrain ? { layout, bend, features } : {}),
     ...(forks ? { forks } : {}),
+    ...(distanceMeters !== undefined ? { distanceMeters } : {}),
   })).toUpperCase()}`;
   return { seed, features, swimmers, ranked, selected, standings, durationMs, layout, bend, commitmentId,
     ...(forks ? { forks } : {}),
+    ...(distanceMeters !== undefined ? { distanceMeters } : {}),
   };
 };

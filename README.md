@@ -325,13 +325,28 @@ salga de él.
 <!-- VERSION-HISTORY:START -->
 ## Historial de cambios
 
-Versión actual del código: **1.1.6**. También disponible desde **Novedades** dentro del programa, sin conexión.
+Versión actual del código: **1.1.7**. También disponible desde **Novedades** dentro del programa, sin conexión.
 
 Los cambios se resumen por función; los enlaces llevan al registro original. Las fechas de Releases usan el día de publicación en Colombia. Las versiones sin un Release conservado lo indican expresamente.
 
-### 1.1.5 → 1.1.6 — Ríos con bifurcaciones y Canicas más exigentes
+### 1.1.6 → 1.1.7 — Recorridos ajustables en Carrera de Patos
 
 Fecha: 2026-12-04. Versión actual del código.
+
+El Delta de los islotes abre por defecto y los cinco mapas se eligen encima del río.
+
+#### Longitud y duración
+
+- Escribe una distancia entre 120 y 480 metros y pulsa Aplicar. El río se ajusta para que su ruta más corta tenga la longitud elegida. Los brazos alternativos pueden ser más largos.
+- Antes de iniciar se muestra la duración estimada. Al terminar, el resultado indica el tiempo real de la carrera.
+
+#### Continuidad de las rondas
+
+- Al reanudar una carrera guardada se recuperan su mapa, longitud y resultado. En las siguientes rondas de Eliminación se conserva la configuración del recorrido.
+
+### 1.1.5 → 1.1.6 — Ríos con bifurcaciones y Canicas más exigentes
+
+Fecha: 2026-12-04.
 
 Carrera de Patos amplía sus recorridos y las canicas se distinguen mejor durante la carrera y el rescate.
 

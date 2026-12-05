@@ -52,7 +52,7 @@ import type {
 import { CardGame } from "./games/cards/CardGame";
 import { prepareCardRound, type CardAssignment } from "./games/cards/cardDeck";
 import { DuckRace } from "./games/duck-race/DuckRace";
-import { prepareDuckRace } from "./games/duck-race/duckRaceEngine";
+import { defaultDuckRaceSettings, prepareDuckRace } from "./games/duck-race/duckRaceEngine";
 import { DuckHunt } from "./games/ducks/DuckHunt";
 import { duckStartingLivesFromSeed } from "./games/ducks/duckCommitment";
 import type { DuckContestant } from "./games/ducks/duckHuntEngine";
@@ -155,6 +155,7 @@ function App() {
   const [screen, setScreen] = useState<ActiveScreen>("setup");
   const [cardRoundKey, setCardRoundKey] = useState(0);
   const [raceRoundKey, setRaceRoundKey] = useState(0);
+  const [duckRaceSettings, setDuckRaceSettings] = useState(defaultDuckRaceSettings);
   const [duckRoundKey, setDuckRoundKey] = useState(0);
   const [activeTutorial, setActiveTutorial] = useState<TutorialId | null>(null);
   const [demoGame, setDemoGame] = useState<GameId | null>(null);
@@ -728,6 +729,7 @@ function App() {
             ) : (
               <DuckRace key={raceRoundKey} participants={activeParticipants} mode={mode}
                 initialSeed={activeSession?.game === "duck-race" ? activeSession.roundCommitment?.seed : undefined}
+                settings={duckRaceSettings} onSettingsChange={setDuckRaceSettings}
                 onCommit={commitDuckRaceSession} onFinish={finishRaceSelection} onRestart={restartSession} restartDisabled={roundLocked} />
             )}
           </section>

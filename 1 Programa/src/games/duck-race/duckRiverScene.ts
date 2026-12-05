@@ -336,17 +336,18 @@ export function createDuckRiverScene(canvas: HTMLCanvasElement, race: DuckRacePl
   const scene = new THREE.Scene();
   const palette = riverPalettes[race.layout];
   const expanded = Boolean(race.forks);
+  const worldScale = race.distanceMeters ? Math.max(1, course.length / 220) : 1;
   scene.background = new THREE.Color(palette.backdrop);
-  scene.fog = new THREE.Fog(palette.backdrop, expanded ? 174 : 123, expanded ? 330 : 222);
+  scene.fog = new THREE.Fog(palette.backdrop, expanded ? 174 * worldScale : 123, expanded ? 330 * worldScale : 222);
   scene.add(new THREE.HemisphereLight(0xe2eddf, 0x756a53, 1.47));
   const sun = new THREE.DirectionalLight(0xffe6c9, 2.58);
-  sun.position.set(-35, 73, 23);
+  sun.position.set(-35, 73, 23).multiplyScalar(worldScale);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
-  sun.shadow.camera.left = expanded ? -126 : -65;
-  sun.shadow.camera.right = expanded ? 126 : 65;
-  sun.shadow.camera.top = expanded ? 90 : 51;
-  sun.shadow.camera.bottom = expanded ? -90 : -51;
+  sun.shadow.camera.left = expanded ? -126 * worldScale : -65;
+  sun.shadow.camera.right = expanded ? 126 * worldScale : 65;
+  sun.shadow.camera.top = expanded ? 90 * worldScale : 51;
+  sun.shadow.camera.bottom = expanded ? -90 * worldScale : -51;
   sun.shadow.normalBias = .09;
   scene.add(sun);
   renderer.shadowMap.enabled = race.swimmers.length <= 48;
@@ -360,8 +361,8 @@ export function createDuckRiverScene(canvas: HTMLCanvasElement, race: DuckRacePl
   const field = addDuckField(scene, course, race);
   const clashes = race.swimmers.flatMap(swimmer => swimmer.incidents.filter(incident => incident.kind === "caught" || incident.kind === "injured" || incident.kind === "turtle"));
 
-  const camera = new THREE.OrthographicCamera(-64, 64, 42, -42, .1, expanded ? 390 : 240);
-  const view = expanded ? new THREE.Vector3(-12, 130, 91) : new THREE.Vector3(-20, 74, 65);
+  const camera = new THREE.OrthographicCamera(-64, 64, 42, -42, .1, expanded ? 390 * worldScale : 240);
+  const view = expanded ? new THREE.Vector3(-12, 130, 91).multiplyScalar(worldScale) : new THREE.Vector3(-20, 74, 65);
   const target = new THREE.Vector3(0, 1.65 + course.drop * .27, 1.7);
   const focusOffset = view.clone();
   view.add(target);
@@ -406,7 +407,8 @@ export function createDuckRiverScene(canvas: HTMLCanvasElement, race: DuckRacePl
         if (!jaw && hazard.kind !== "turtle") continue;
         const incident = reducedMotion ? undefined : clashes.find(event => event.featureId === hazard.id && elapsed >= event.at - 260 && elapsed < event.at + 600);
         const intensity = incident ? Math.max(0, 1 - Math.abs(elapsed - incident.at) / (elapsed < incident.at ? 260 : 600)) : 0;
-        const animal = course.at(progress + (jaw ? (.008 - intensity * .0025) : .0014), hazard.lane + ((incident?.lane ?? hazard.lane) - hazard.lane) * intensity, hazard.arm);
+        const offset = (jaw ? .008 - intensity * .0025 : .0014) * (race.distanceMeters ? 220 / course.length : 1);
+        const animal = course.at(progress + offset, hazard.lane + ((incident?.lane ?? hazard.lane) - hazard.lane) * intensity, hazard.arm);
         frame.position.set(animal.x, animal.y + Math.sin(time * 2.1 + progress * 30) * .06, animal.z);
         if (jaw) jaw.rotation.x = -intensity * .58;
       }
@@ -418,7 +420,7 @@ export function createDuckRiverScene(canvas: HTMLCanvasElement, race: DuckRacePl
       } else {
         camera.position.copy(overviewPosition);
       }
-      const zoom = close && focus ? 2.05 : 1;
+      const zoom = close && focus ? 2.05 * worldScale : 1;
       if (camera.zoom !== zoom) {
         camera.zoom = zoom;
         camera.updateProjectionMatrix();

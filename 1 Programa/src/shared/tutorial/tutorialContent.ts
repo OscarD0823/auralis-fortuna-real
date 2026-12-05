@@ -79,7 +79,7 @@ export const gameGuides: Record<PlayableGameId, GameGuide> = {
     beta: true,
     summary: "Los patos nadan solos por un río con corrientes, obstáculos, tortugas y cocodrilos.",
     steps: [
-      { title: "Prepara la salida", description: "Cada participante tiene un pato con número y color. Hay cinco ríos para elegir, desde un remanso hasta un delta con islotes.", action: "Elige el río y pulsa Iniciar carrera para soltar a los patos." },
+      { title: "Prepara la salida", description: "Elige uno de los cinco ríos y escribe la distancia del recorrido. El mapa se ajusta a esa longitud y muestra la duración estimada antes de la salida.", action: "Pulsa Aplicar para ver el nuevo recorrido y después Iniciar carrera." },
       { title: "Sigue las corrientes", description: "Los patos se reparten entre los brazos del río. El agua clara y los saltos los aceleran. El agua oscura y los remolinos los frenan.", action: "Pulsa Seguir de cerca para ver al pato que va delante o elige uno en la lista." },
       { title: "Observa los obstáculos", description: "Los troncos, las piedras y las tortugas desvían a los patos. Un cocodrilo puede atrapar a un pato o dejarlo herido y más lento el resto del recorrido.", action: "La clasificación indica quién está herido o fuera." },
       { title: "Revisa la clasificación", description: "En Ganador directo gana quien cruza primero. En Eliminación sale el último clasificado de cada ronda.", action: "Abre el resultado para ver el premio y guardar el comprobante." },
@@ -122,7 +122,7 @@ export const guidedTours: Record<TutorialId, GuidedTourStep[]> = {
     { target: ".duck-hunt__controls", eyebrow: "PATOS · 4", title: "Dispara o resuelve", description: "Puedes apuntar directamente, usar Siguiente impacto o resolver el orden sellado con controles accesibles.", tip: "Paleta, temblor e inversión son efectos visuales temporales." },
   ],
   "duck-race": [
-    { target: ".duck-race__arena", eyebrow: "PATOS · RÍO", title: "Mira el recorrido completo", description: "Cada mapa tiene sus propias curvas, saltos y peligros. Las corrientes y los remolinos pueden mover a los patos de carril.", tip: "Puedes cambiar de río antes de empezar." },
+    { target: ".duck-race__map-options", eyebrow: "PATOS · RÍO", title: "Configura el recorrido", description: "Elige el río y escribe la distancia. Al pulsar Aplicar, el mapa se adapta y se actualiza la duración estimada.", tip: "La longitud indicada corresponde a la ruta más corta. Otros brazos pueden ser más largos." },
     { target: ".duck-race__ranking", eyebrow: "PATOS · POSICIONES", title: "Sigue a cada participante", description: "Usa el número y color para reconocer a cada pato. La lista señala qué patos están heridos, fuera o ya en meta.", tip: "Si un cocodrilo atrapa a un pato, el pato sale de la carrera." },
     { target: ".duck-race__actions", eyebrow: "PATOS · CONTROLES", title: "Da la salida", description: "Pulsa Iniciar carrera y observa cómo el río cambia el orden del grupo.", tip: "El modo elegido indica si gana el primero o sale el último clasificado." },
   ],

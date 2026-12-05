@@ -91,7 +91,7 @@ function DuckRiverDemo({ step }: { step: number }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [race] = useState(() => prepareDuckRace(demoPeople.map((name, index) => ({
     id: name, name, color: ["#c05856", "#527fae", "#5f9174", "#9268ad"][index],
-  })), "direct", "dr4-delta-demo-river"));
+  })), "direct", "dr5-delta-240-demo-river"));
 
   useEffect(() => {
     const context = canvasRef.current?.getContext("2d");

@@ -1,5 +1,5 @@
 import { CatmullRomCurve3, MathUtils, Vector3 } from "three";
-import { usesTerrainRiver, type DuckRacePlan, type DuckRiverLayout } from "./duckRaceEngine.ts";
+import type { DuckRacePlan, DuckRiverLayout } from "./duckRaceEngine.ts";
 
 export interface RiverPoint {
   x: number;
@@ -16,6 +16,28 @@ interface RiverChannel {
   start: number;
   end: number;
   arm?: string;
+}
+
+export const duckDistanceRange = { min: 120, max: 480, initial: 240 } as const;
+export const isDuckDistance = (meters: number) => Number.isInteger(meters) && meters >= duckDistanceRange.min && meters <= duckDistanceRange.max;
+
+function measureChannel(start: number, end: number, sample: (progress: number) => RiverPoint) {
+  const steps = Math.ceil((end - start) * 880);
+  const distances = new Float64Array(steps + 1);
+  let previous = sample(start);
+  for (let index = 1; index <= steps; index += 1) {
+    const point = sample(MathUtils.lerp(start, end, index / steps));
+    distances[index] = distances[index - 1] + Math.hypot(point.x - previous.x, point.y - previous.y, point.z - previous.z);
+    previous = point;
+  }
+  return {
+    length: distances[steps],
+    at(progress: number) {
+      const index = MathUtils.clamp((progress - start) / (end - start), 0, 1) * steps;
+      const lower = Math.floor(index);
+      return MathUtils.lerp(distances[lower], distances[Math.min(steps, lower + 1)], index - lower);
+    },
+  };
 }
 
 const riverGuides = {
@@ -45,12 +67,13 @@ const expandedWidths: Record<DuckRiverLayout, number> = { backwater: 7.7, meande
 
 const tau = Math.PI * 2;
 
-export function createDuckRiverCourse(race: Pick<DuckRacePlan, "layout" | "bend" | "seed" | "features" | "forks">) {
+export function createDuckRiverCourse(race: Pick<DuckRacePlan, "layout" | "bend" | "seed" | "features" | "forks" | "distanceMeters">) {
   const profile = riverProfiles[race.layout];
-  const modern = usesTerrainRiver(race.seed);
   const forks = race.forks ?? [];
   const expanded = forks.length > 0;
-  const channelWidth = expanded ? expandedWidths[race.layout] : profile.width;
+  const modern = expanded || race.seed.startsWith("dr3-");
+  const widthFactor = race.distanceMeters ? (duckDistanceRange.initial / race.distanceMeters) ** .35 : 1;
+  const channelWidth = expanded ? expandedWidths[race.layout] * widthFactor : profile.width;
   const rapids = race.features.filter(feature => feature.kind === "rapid");
   const reflection = race.bend < 0 ? -1 : 1;
   const controls = !expanded && race.layout in riverGuides ? riverGuides[race.layout as keyof typeof riverGuides] : expandedGuides[race.layout];
@@ -130,7 +153,7 @@ export function createDuckRiverCourse(race: Pick<DuckRacePlan, "layout" | "bend"
       width: point.width / fork.arms.length * (1 + opening * .08),
     };
   };
-  const at = (progress: number, lane = 0, armId?: string): RiverPoint => {
+  const unscaledAt = (progress: number, lane = 0, armId?: string): RiverPoint => {
     const main = mainAt(progress);
     const branch = armId ? armsById.get(armId) : undefined;
     if (branch) {
@@ -143,6 +166,36 @@ export function createDuckRiverCourse(race: Pick<DuckRacePlan, "layout" | "bend"
       };
     }
     return { ...main, x: main.x + lane * main.nx * main.width, z: main.z + lane * main.nz * main.width };
+  };
+
+  const mainDistance = measureChannel(0, 1, mainAt);
+  const armDistances = new Map<string, ReturnType<typeof measureChannel>>();
+  let shortest = mainDistance.length;
+  let longest = shortest;
+  for (const fork of forks) {
+    const before = fork.start - .022;
+    const after = fork.end + .022;
+    const mainLength = mainDistance.at(after) - mainDistance.at(before);
+    const lengths = fork.arms.map(arm => {
+      const distance = measureChannel(fork.start, fork.end, progress => unscaledAt(progress, 0, arm.id));
+      armDistances.set(arm.id, distance);
+      // Count the diagonal approaches so the measured route stays continuous at both junctions.
+      const inlet = measureChannel(before, fork.start, progress => unscaledAt(progress, arm.center * MathUtils.smoothstep(progress, before, fork.start)));
+      const outlet = measureChannel(fork.end, after, progress => unscaledAt(progress, arm.center * (1 - MathUtils.smoothstep(progress, fork.end, after))));
+      return inlet.length + distance.length + outlet.length;
+    });
+    shortest += Math.min(...lengths) - mainLength;
+    longest += Math.max(...lengths) - mainLength;
+  }
+  // Scale the river and its branches to the shortest continuous route, not the guide passing through the islands.
+  const scale = race.distanceMeters ? race.distanceMeters / shortest : 1;
+  const scalePoint = (point: RiverPoint): RiverPoint => scale === 1 ? point : {
+    ...point, x: point.x * scale, y: point.y * scale, z: point.z * scale, width: point.width * scale,
+  };
+  const at = (progress: number, lane = 0, armId?: string) => scalePoint(unscaledAt(progress, lane, armId));
+  const distanceBetween = (start: number, end: number, armId?: string) => {
+    const distance = (armId ? armDistances.get(armId) : undefined) ?? mainDistance;
+    return (distance.at(end) - distance.at(start)) * scale;
   };
 
   const channels: RiverChannel[] = [];
@@ -161,7 +214,11 @@ export function createDuckRiverCourse(race: Pick<DuckRacePlan, "layout" | "bend"
     const fork = forks.find(item => progress > item.start && progress < item.end);
     return fork?.arms[Math.min(fork.arms.length - 1, Math.floor(fraction * fork.arms.length))].id;
   };
-  return { at, samples, channels, waterSamples, armAt, length, drop: samples[0].y - samples[totalSteps].y };
+  return {
+    at, samples: samples.map(scalePoint), channels, waterSamples, armAt, distanceBetween,
+    length: length * scale, shortestDistance: shortest * scale, longestDistance: longest * scale,
+    drop: (samples[0].y - samples[totalSteps].y) * scale,
+  };
 }
 
 export type DuckRiverCourse = ReturnType<typeof createDuckRiverCourse>;

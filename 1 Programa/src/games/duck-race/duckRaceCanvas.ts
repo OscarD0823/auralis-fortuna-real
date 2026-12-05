@@ -361,8 +361,9 @@ const drawTurtle = (context: CanvasRenderingContext2D, attack: number) => {
 const drawHazard = (context: CanvasRenderingContext2D, race: DuckRacePlan, feature: DuckHazard, elapsed: number, incident?: DuckIncident) => {
   const relativeTime = incident ? elapsed - incident.at : -250;
   const lunge = Math.max(0, relativeTime < 0 ? 1 + relativeTime / 250 : 1 - relativeTime / 550) ** 1.4;
-  const animalOffset = feature.kind === "crocodile" ? (race.forks ? .015 - .007 * lunge : .045 - .012 * lunge)
+  const offset = feature.kind === "crocodile" ? (race.forks ? .015 - .007 * lunge : .045 - .012 * lunge)
     : feature.kind === "turtle" ? (race.forks ? .006 : .018) : 0;
+  const animalOffset = race.distanceMeters ? offset * 220 / projectedCourse(race).course.length : offset;
   const center = riverPoint(race, duckHazardProgress(feature) + animalOffset,
     feature.lane + ((incident?.lane ?? feature.lane) - feature.lane) * lunge, feature.arm);
   context.save();
@@ -456,9 +457,9 @@ export function createDuckRiverPainter(race: DuckRacePlan) {
   const currents = features.filter(isDuckWaterway);
   const hazards = features.filter((feature): feature is DuckHazard => !isDuckWaterway(feature));
   const columns = Math.min(race.swimmers.length, Math.max(6, Math.ceil(Math.sqrt(race.swimmers.length))));
-  const rowSpacing = Math.min(0.025, 0.072 / Math.ceil(race.swimmers.length / columns));
+  const rowSpacing = Math.min(0.025, (race.distanceMeters ? .028 : .072) / Math.ceil(race.swimmers.length / columns));
   const swimmers = race.swimmers.map((swimmer, index) => ({ swimmer, staging: {
-    progress: -0.014 - Math.floor(index / columns) * rowSpacing,
+    progress: (race.distanceMeters ? -.006 : -.014) - Math.floor(index / columns) * rowSpacing,
     lane: (index % columns / (columns - 1) - 0.5) * 1.28,
   } }));
 
