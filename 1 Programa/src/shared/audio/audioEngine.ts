@@ -516,6 +516,7 @@ class FortunaAudioEngine {
           ? result.selectionLabel || `Canica ${result.landedNumber}`
         : result.game === "ducks" || result.game === "duck-race"
           ? result.selectionLabel || `Pato ${result.landedNumber}`
+        : result.game === "karts" ? result.selectionLabel || `Kart ${result.landedNumber}`
           : `Número ${result.landedNumber}`;
       const announcementText = result.kind === "winner"
         ? result.selectedParticipantName

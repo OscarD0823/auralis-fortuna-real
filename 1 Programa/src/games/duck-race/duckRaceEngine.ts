@@ -1,5 +1,8 @@
 import type { DrawMode, GameStanding, Participant } from "../../core/types.ts";
 import { sha256Hex } from "../../shared/crypto/sha256.ts";
+import { defaultCircuit, f1Circuits, isCircuitId, type CircuitId } from "../../shared/racing/f1Circuits.ts";
+import type { RaceLaps } from "../../shared/racing/raceView.ts";
+import { simulateDuckField } from "./duckRaceDynamics.ts";
 import { createDuckRiverCourse, duckDistanceRange, isDuckDistance, type DuckRiverCourse } from "./duckRiverCourse.ts";
 
 interface RiverSection {
@@ -21,7 +24,7 @@ export interface DuckHazard extends RiverSection {
 }
 
 export type DuckRiverFeature = DuckCurrent | DuckHazard;
-export type DuckIncidentKind = "fast" | "slow" | "rapid" | "eddy" | "log" | "rock" | "turtle" | "injured" | "caught";
+export type DuckIncidentKind = "fast" | "slow" | "rapid" | "eddy" | "log" | "rock" | "turtle" | "injured" | "caught" | "bump" | "bank" | "draft" | "missedLine" | "badStroke";
 export type DuckSwimmerStatus = "swimming" | "injured" | "finished" | "out";
 const legacyRiverLayouts = ["meanders", "narrows", "backwater"] as const;
 type LegacyRiverLayout = typeof legacyRiverLayouts[number];
@@ -30,8 +33,12 @@ export type DuckRiverLayout = typeof riverLayouts[number];
 export interface DuckRaceSettings {
   layout: DuckRiverLayout;
   distanceMeters: number;
+  circuit?: CircuitId;
+  procedural?: boolean;
+  variant?: string;
+  laps?: RaceLaps;
 }
-export const defaultDuckRaceSettings: DuckRaceSettings = { layout: "delta", distanceMeters: duckDistanceRange.initial };
+export const defaultDuckRaceSettings: DuckRaceSettings = { layout: "delta", distanceMeters: duckDistanceRange.initial, circuit: defaultCircuit, laps: 1 };
 export const duckRiverNames: Record<DuckRiverLayout, string> = {
   delta: "Delta de los islotes", gorge: "Garganta del azud", backwater: "Remanso de los juncos",
   meanders: "Meandros del molino", narrows: "Cañón de las cascadas",
@@ -69,6 +76,8 @@ interface SwimSegment {
   entryLane: number;
   exitLane: number;
   arm?: string;
+  draft?: number;
+  lap?: number;
 }
 
 export interface DuckSwimmer {
@@ -86,6 +95,9 @@ export interface DuckRacePlan {
   features: DuckRiverFeature[];
   forks?: DuckRiverFork[];
   distanceMeters?: number;
+  circuit?: CircuitId;
+  variant?: string;
+  laps?: RaceLaps;
   swimmers: DuckSwimmer[];
   ranked: DuckSwimmer[];
   selected: DuckSwimmer;
@@ -107,6 +119,11 @@ export const duckIncidentLabels: Record<DuckIncidentKind, string> = {
   turtle: "Una tortuga lo desvió",
   injured: "Escapó del cocodrilo y nada más lento",
   caught: "Lo atrapó un cocodrilo · Fuera de carrera",
+  bump: "Contacto con otro pato",
+  bank: "Se desvió al tocar la orilla",
+  draft: "Aprovechó la estela de otro pato",
+  missedLine: "Tomó mal la curva y corrigió la trayectoria",
+  badStroke: "Perdió el ritmo de nado",
 };
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
@@ -139,9 +156,32 @@ const sizedSeed = ({ layout, distanceMeters }: DuckRaceSettings, variant: string
   return `dr5-${layout}-${distanceMeters}-${variant}`;
 };
 
-export const createDuckRaceSeed = (settings: DuckRaceSettings = defaultDuckRaceSettings) => sizedSeed(settings, crypto.randomUUID());
-export const resizeDuckRaceSeed = (seed: string, settings: DuckRaceSettings) => sizedSeed(settings, readSizedSeed(seed)?.variant ?? crypto.randomUUID());
-const usesRiverForks = (seed: string) => seed.startsWith("dr4-") || seed.startsWith("dr5-");
+const parseCircuitSeed = (seed: string) => {
+  const current = /^dr7-([a-z0-9]+)\.([pr])-(\d+)-([1-4])-(.+)$/.exec(seed);
+  const match = current ?? /^dr6-([a-z0-9]+)\.([pr])-(\d+)-(.+)$/.exec(seed);
+  if (!match || !isDuckDistance(Number(match[3]))) return undefined;
+  const circuit = isCircuitId(match[1]) ? match[1] : undefined;
+  const layout = circuit ? f1Circuits[circuit].terrain === "dry" ? "gorge" : "delta" : riverLayouts.find(item => item === match[1]);
+  if (!layout) return undefined;
+  return { layout, distanceMeters: Number(match[3]), token: current ? current[5] : match[4], procedural: match[2] === "p",
+    circuit, laps: (current ? Number(current[4]) : 1) as RaceLaps, version: current ? 7 : 6 } as const;
+};
+
+const circuitSeed = (settings: DuckRaceSettings, token: string) => {
+  if (!isDuckDistance(settings.distanceMeters)) throw new RangeError("La longitud del recorrido está fuera del intervalo permitido.");
+  return `dr7-${settings.circuit ?? settings.layout}.${settings.procedural ? "p" : "r"}-${settings.distanceMeters}-${settings.laps ?? 1}-${token}`;
+};
+
+export const createDuckRaceSeed = (settings: DuckRaceSettings = defaultDuckRaceSettings) => {
+  const route = settings.procedural ? settings.variant ?? crypto.randomUUID() : undefined;
+  return circuitSeed(settings, `${route ? `${route}~` : ""}${crypto.randomUUID()}`);
+};
+export const resizeDuckRaceSeed = (seed: string, settings: DuckRaceSettings) => {
+  const old = readSizedSeed(seed);
+  if (old && !settings.circuit && !settings.procedural && (settings.laps ?? 1) === 1) return sizedSeed(settings, old.variant);
+  return circuitSeed(settings, parseCircuitSeed(seed)?.token ?? crypto.randomUUID());
+};
+const usesRiverForks = (seed: string) => /^dr[4567]-/.test(seed);
 export const usesTerrainRiver = (seed: string) => usesRiverForks(seed) || seed.startsWith("dr3-");
 
 const generateRiver = (random: () => number, varied: boolean): DuckRiverFeature[] => {
@@ -372,20 +412,29 @@ export const duckSwimmerStatus = (swimmer: DuckSwimmer, elapsed: number): DuckSw
 };
 
 export const duckSwimmerPosition = (swimmer: DuckSwimmer, elapsed: number) => {
-  const move = swimmer.moves.find(segment => elapsed <= segment.endMs) ?? swimmer.moves[swimmer.moves.length - 1];
-  const ratio = clamp((elapsed - move.startMs) / (move.endMs - move.startMs), 0, 1);
+  let first = 0, last = swimmer.moves.length - 1;
+  while (first < last) {
+    const middle = Math.floor((first + last) / 2);
+    if (elapsed <= swimmer.moves[middle].endMs) last = middle;
+    else first = middle + 1;
+  }
+  const move = swimmer.moves[first];
+  const ratio = clamp((elapsed - move.startMs) / (move.endMs - move.startMs || 1), 0, 1);
   return {
     progress: move.start + (move.end - move.start) * ratio,
+    lap: (move.lap ?? 0) + 1,
+    raceProgress: (move.lap ?? 0) + move.start + (move.end - move.start) * ratio,
     lane: move.entryLane + (move.exitLane - move.entryLane) * ratio * ratio * (3 - 2 * ratio),
     speed: elapsed < move.startMs || elapsed >= swimmer.endMs ? 0 : (move.end - move.start) * 1000 / (move.endMs - move.startMs),
     ...(move.arm ? { arm: move.arm } : {}),
+    ...(move.draft ? { draft: move.draft } : {}),
   };
 };
 
 const classifySwimmers = (swimmers: readonly DuckSwimmer[]) => [...swimmers].sort((a, b) => {
   if (a.caught !== b.caught) return a.caught ? 1 : -1;
   if (a.caught) {
-    const distance = duckSwimmerPosition(b, b.endMs).progress - duckSwimmerPosition(a, a.endMs).progress;
+    const distance = duckSwimmerPosition(b, b.endMs).raceProgress - duckSwimmerPosition(a, a.endMs).raceProgress;
     if (distance !== 0) return distance;
   }
   return a.endMs - b.endMs || a.number - b.number;
@@ -397,29 +446,35 @@ export const prepareDuckRace = (participants: readonly Participant[], mode: Draw
   }
   const varied = seed.startsWith("dr2-");
   const terrain = usesTerrainRiver(seed);
-  const branched = usesRiverForks(seed);
-  const sized = seed.startsWith("dr5-") ? readSizedSeed(seed) ?? { ...defaultDuckRaceSettings, variant: seed } : undefined;
+  const newRace = parseCircuitSeed(seed);
+  const circuit = newRace?.circuit;
+  const variant = newRace?.procedural ? newRace.token.split("~", 1)[0] : undefined;
+  const branched = usesRiverForks(seed) && !circuit;
+  const sized = seed.startsWith("dr5-") ? readSizedSeed(seed) ?? { layout: defaultDuckRaceSettings.layout, distanceMeters: duckDistanceRange.initial, variant: seed } : undefined;
   // Resizing keeps the same river and incidents while allowing travel times to follow the new distances.
-  const drawSeed = sized ? `dr5-${sized.layout}-${sized.variant}` : seed;
+  const drawSeed = newRace ? `dr${newRace.version}-${circuit ?? newRace.layout}-${newRace.token}` : sized ? `dr5-${sized.layout}-${sized.variant}` : seed;
   const layoutRandom = raceRandom(`${drawSeed}:river`);
   const pickLayout = <T extends DuckRiverLayout>(layouts: readonly T[], prefix: string) =>
     layouts.find(value => seed.startsWith(`${prefix}-${value}-`)) ?? layouts[Math.floor(layoutRandom() * layouts.length)];
-  const expandedLayout = sized?.layout ?? (branched ? pickLayout(riverLayouts, "dr4") : undefined);
-  const terrainLayout = terrain && !branched ? pickLayout(legacyRiverLayouts, "dr3") : undefined;
+  const expandedLayout = circuit ? undefined : newRace?.layout ?? sized?.layout ?? (branched ? pickLayout(riverLayouts, "dr4") : undefined);
+  const terrainLayout = circuit ? "meanders" : terrain && !branched ? pickLayout(legacyRiverLayouts, "dr3") : undefined;
   const expandedRiver = expandedLayout && generateBranchedRiver(expandedLayout, layoutRandom);
   const features = expandedRiver ? expandedRiver.features : terrainLayout ? generateTerrainRiver(terrainLayout, layoutRandom) : generateRiver(layoutRandom, varied);
   const forks = expandedRiver?.forks;
   const bend = (layoutRandom() - 0.5) * 0.44;
-  const layout = expandedLayout ?? terrainLayout ?? (varied ? legacyRiverLayouts[Math.floor(layoutRandom() * legacyRiverLayouts.length)] : "meanders");
-  const distanceMeters = sized?.distanceMeters;
-  const course = sized ? createDuckRiverCourse({ seed, features, layout, bend, forks, distanceMeters }) : undefined;
-  const swimmers = participants.map((participant, index) => simulateSwimmer(participant, index + 1, features, drawSeed, false, forks, course?.distanceBetween));
+  const layout = newRace?.layout ?? expandedLayout ?? terrainLayout ?? (varied ? legacyRiverLayouts[Math.floor(layoutRandom() * legacyRiverLayouts.length)] : "meanders");
+  const distanceMeters = newRace?.distanceMeters ?? sized?.distanceMeters;
+  const laps = newRace?.laps ?? 1;
+  const course = distanceMeters ? createDuckRiverCourse({ seed, features, layout, bend, forks, distanceMeters, circuit, variant, laps }) : undefined;
+  let swimmers = newRace && course ? simulateDuckField(participants, features, forks ?? [], course, drawSeed, undefined, laps, newRace.version === 7)
+    : participants.map((participant, index) => simulateSwimmer(participant, index + 1, features, drawSeed, false, forks, course?.distanceBetween));
   if (swimmers.every(swimmer => swimmer.caught)) {
     // A race must crown a finisher. Draw the escape independently of roster order.
     const escapeKey = (swimmer: DuckSwimmer) => sha256Hex(JSON.stringify([drawSeed, "escape", swimmer.participant.id]));
     const escape = swimmers.map(swimmer => ({ swimmer, key: escapeKey(swimmer) }))
       .reduce((left, right) => left.key < right.key ? left : right).swimmer;
-    swimmers[escape.number - 1] = simulateSwimmer(escape.participant, escape.number, features, drawSeed, true, forks, course?.distanceBetween);
+    if (newRace && course) swimmers = simulateDuckField(participants, features, forks ?? [], course, drawSeed, escape.participant.id, laps, newRace.version === 7);
+    else swimmers[escape.number - 1] = simulateSwimmer(escape.participant, escape.number, features, drawSeed, true, forks, course?.distanceBetween);
   }
 
   const ranked = classifySwimmers(swimmers);
@@ -431,7 +486,7 @@ export const prepareDuckRace = (participants: readonly Participant[], mode: Draw
   }));
   const durationMs = Math.max(...swimmers.map(swimmer => swimmer.endMs));
   const commitmentId = `RDP-${sha256Hex(JSON.stringify({
-    version: sized ? 5 : branched ? 4 : terrain ? 3 : varied ? 2 : 1, seed, mode, result: selected.participant.id, standings,
+    version: newRace?.version ?? (sized ? 5 : branched ? 4 : terrain ? 3 : varied ? 2 : 1), seed, mode, result: selected.participant.id, standings,
     ...(varied || terrain ? { layout, bend, features } : {}),
     ...(forks ? { forks } : {}),
     ...(distanceMeters !== undefined ? { distanceMeters } : {}),
@@ -439,5 +494,7 @@ export const prepareDuckRace = (participants: readonly Participant[], mode: Draw
   return { seed, features, swimmers, ranked, selected, standings, durationMs, layout, bend, commitmentId,
     ...(forks ? { forks } : {}),
     ...(distanceMeters !== undefined ? { distanceMeters } : {}),
+    ...(circuit ? { circuit } : {}), ...(variant ? { variant } : {}),
+    ...(newRace?.version === 7 ? { laps } : {}),
   };
 };

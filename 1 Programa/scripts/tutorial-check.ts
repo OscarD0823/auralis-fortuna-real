@@ -4,11 +4,12 @@ import { resolve } from "node:path";
 import { gameGuides, guidedTours } from "../src/shared/tutorial/tutorialContent.ts";
 
 const root = resolve(import.meta.dirname, "..");
-const games = ["roulette", "cards", "marbles", "ducks", "duck-race"] as const;
+const games = ["roulette", "cards", "marbles", "ducks", "duck-race", "karts"] as const;
 const screenFiles = [
   "src/App.tsx", "src/modules/participants/ParticipantPanel.tsx", "src/modules/draw/DrawSetup.tsx",
   "src/games/cards/CardGame.tsx",
   "src/games/marbles/MarbleRace.tsx", "src/games/ducks/DuckHunt.tsx", "src/games/duck-race/DuckRace.tsx",
+  "src/games/karts/KartRace.tsx",
 ];
 const screenSources = screenFiles.map((path) => readFileSync(resolve(root, path), "utf8")).join("\n");
 const demoSource = readFileSync(resolve(root, "src/shared/tutorial/GameDemoModal.tsx"), "utf8");
@@ -17,7 +18,7 @@ const appSource = readFileSync(resolve(root, "src/App.tsx"), "utf8");
 for (const game of games) {
   const guide = gameGuides[game];
   assert.equal(guide.steps.length, 4, `${game}: la demo debe tener cuatro pasos breves.`);
-  assert.equal(guide.beta, ["marbles", "ducks", "duck-race"].includes(game));
+  assert.equal(guide.beta, game === "ducks");
   assert.ok(guide.steps.every((step) => step.title && step.description && step.action));
   assert.ok(guidedTours[game].length >= 3, `${game}: faltan instrucciones sobre los controles.`);
 }

@@ -1,7 +1,7 @@
 import type { GameId, RoundResult, WinnerRecord } from "../../core/types";
 
 export const resultGameNames: Record<GameId, string> = {
-  roulette: "Ruleta", cards: "Cartas", marbles: "Canicas", ducks: "Patos", "duck-race": "Carrera de Patos", pinball: "Pinball",
+  roulette: "Ruleta", cards: "Cartas", marbles: "Canicas", ducks: "Patos", "duck-race": "Carrera de Patos", pinball: "Pinball", karts: "Carrera de Karts",
 };
 export const groupResultArchive = (results: readonly RoundResult[], cancelledIds: ReadonlySet<string> = new Set()) => {
   const matches = new Map<string, RoundResult[]>();

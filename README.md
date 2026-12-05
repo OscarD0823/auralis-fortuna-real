@@ -1,7 +1,7 @@
 # Fortuna Real
 
 Aplicación de escritorio y web instalable para sorteos mediante Ruleta, Cartas,
-Canicas, Patos Retro y Carrera de Patos. Incluye ganador directo sin repetir
+Canicas, Patos Retro, Carrera de Patos y Carrera de Karts. Incluye ganador directo sin repetir
 ganadores y modo eliminación.
 
 Pinball está retirado definitivamente de los juegos disponibles. Sus resultados antiguos se conservan.
@@ -112,8 +112,8 @@ botón **Guía** vuelve a abrir la ayuda en cualquier juego.
 Los juegos disponibles incluyen demostraciones de cuatro pasos desde **Ver demo paso
 a paso**. La de Ruleta permite practicar la carga de nombres; la de Cartas permite
 revelar un reverso de ejemplo. Ninguna práctica modifica participantes, premios,
-historial ni resultados reales. Canicas y Patos conservan su etiqueta BETA
-y tienen guías específicas de controles, cámaras, poderes y recuperación.
+historial ni resultados reales. Cada juego tiene su guía de controles y reglas.
+La práctica de Karts está disponible desde **Practicar conducción** al elegir el juego.
 
 Puedes avanzar con las flechas, salir con Escape y escuchar cada paso si la
 locución está activada y el volumen es mayor que cero. Al cerrar la guía inicial,
@@ -133,27 +133,45 @@ Se pausa con su botón, al colocar el cursor encima o al enfocarla con el teclad
 **Modo juego** cambia la paleta y el nombre a **Zona de Juegos**, conservando el
 logo. Es solo una apariencia alternativa: no oculta ni borra registros.
 
-## Canicas y los juegos de patos (beta)
+## Canicas y los juegos de patos
 
 Las canicas generan tres familias: **Cañón sinuoso**, **Espiral descendente** y
 **Trébol de circuitos**. En mapas nuevos, puedes comparar la misma familia al cambiar
 la dificultad. Fácil ofrece una pista de 2,8 m de ancho, curvas abiertas y 5,6 m de
-desnivel. Media combina un ancho de 2,3 m con 12,5 m de desnivel y más obstáculos.
-Difícil usa tramos de 1,9 m, curvas cerradas y 23 m de desnivel. El panel muestra
+desnivel. Media combina un ancho de 2,2 m con 14,8 m de desnivel y más obstáculos.
+Difícil usa tramos de 1,7 m, curvas cerradas y 27 m de desnivel. El panel muestra
 la longitud del recorrido. El hielo, el río y el tornado afectan el avance de las
 canicas al cruzar los tramos señalizados.
 
-La carrera abre en una vista general fija. Puedes seguir a una canica con las
+La carrera abre en una vista general fija. Elige un circuito de F1 o el Circuito de la Fundición y configura de una a cuatro vueltas. Puedes seguir a una canica con las
 cámaras Persecución, A bordo, Lateral y Aérea, o activar AUTO para seguir la
-posición que decide la ronda.
+posición que decide la ronda. **Transmisión TV** cambia el plano durante la prueba.
 
 En **Patos Retro**, todos los patos supervivientes salen juntos. Los árboles, el
 pasto y los troncos bloquean los tiros y cada acierto provoca una salida colectiva.
 
-En **Carrera de Patos**, los patos nadan por meandros, canales angostos o remansos.
-La corriente y los obstáculos cambian su velocidad. Los cocodrilos pueden sacarlos
-de la carrera o dejarlos heridos. Puedes seguir un pato en el mapa y consultar sus
-incidentes durante la ronda.
+En **Carrera de Patos**, elige un trazado de F1 o uno de los ríos ramificados de Fortuna Real.
+La distancia que configuras se aplica a cada vuelta. La estimación abarca toda la carrera.
+La orilla, los obstáculos y los contactos entre patos cambian su velocidad y dirección.
+Un pato que se mantiene detrás de otro y a poca distancia puede aprovechar su estela.
+Los patos pueden perder el ritmo o abrirse demasiado en una curva. Los cocodrilos pueden sacarlos de la carrera o dejarlos heridos.
+
+## Carrera de Karts
+
+Elige un circuito de F1, la **Cantera del Cobre** o el **Puerto del Pinar**, con una a cuatro vueltas.
+En práctica puedes acelerar, frenar y girar con flechas, WASD o los controles táctiles.
+Mayús carga un turbo al derrapar. Púlsala al saltar de una rampa para ganar turbo al aterrizar
+sobre el asfalto. Espacio usa el objeto recogido. La cámara de seguimiento muestra el minimapa
+y el piloto seleccionado. El rebufo reduce la resistencia cuando un auto va cerca de otro
+y en su misma línea. Los contactos con otros autos, barreras y neumáticos afectan el manejo. Los rivales pueden pasarse de frenada, patinar al acelerar o corregir tarde su trayectoria.
+En sorteo, la clasificación se reproduce a partir de la semilla guardada antes de la salida.
+
+## Circuitos y cámaras
+
+Canicas, Patos y Karts comparten 31 trazados de los calendarios de 2021 y 2026, adaptados a la escala
+de cada juego. **Generar variante** modifica la forma del circuito seleccionado y **Restaurar trazado**
+vuelve al modelo base. **Transmisión TV** alterna planos de pista, aéreos, abiertos y de teleobjetivo.
+La [atribución de los trazados](1%20Programa/src/shared/racing/f1-circuits-license.md) incluye las fuentes de los calendarios.
 
 ## Crear el instalador
 
@@ -325,13 +343,31 @@ salga de él.
 <!-- VERSION-HISTORY:START -->
 ## Historial de cambios
 
-Versión actual del código: **1.1.7**. También disponible desde **Novedades** dentro del programa, sin conexión.
+Versión actual del código: **1.1.8**. También disponible desde **Novedades** dentro del programa, sin conexión.
 
 Los cambios se resumen por función; los enlaces llevan al registro original. Las fechas de Releases usan el día de publicación en Colombia. Las versiones sin un Release conservado lo indican expresamente.
 
+### 1.1.7 → 1.1.8 — Circuitos de F1 y carreras por vueltas
+
+Fecha: 2026-12-05. Versión actual del código.
+
+Canicas, Patos y la nueva Carrera de Karts comparten 31 trazados de 2021 y 2026, adaptados a la escala de cada juego.
+
+#### Trazados y vueltas
+
+- Elige de una a cuatro vueltas. Puedes generar variantes a partir del circuito seleccionado o volver al trazado base.
+- En Patos se fija la longitud por vuelta y se estima la duración de toda la carrera. Canicas conserva sus niveles de dificultad, obstáculos y poderes sobre pistas cerradas.
+- Transmisión TV alterna planos de pista, aéreos, abiertos y de teleobjetivo. La clasificación indica la vuelta de cada participante.
+
+#### Patos y Karts
+
+- Los patos y los karts chocan entre sí y con el entorno. Pueden ganar velocidad en la estela de un rival alineado o perder tiempo por una mala maniobra.
+- Karts incluye derrapes, turbos, rampas, acrobacias y objetos. Puedes conducir con teclado o controles táctiles en práctica, o usar la carrera en un sorteo.
+- Se mejoraron los materiales de la pista de Canicas, el agua y las orillas de Patos y las fachadas de los circuitos urbanos de Karts.
+
 ### 1.1.6 → 1.1.7 — Recorridos ajustables en Carrera de Patos
 
-Fecha: 2026-12-04. Versión actual del código.
+Fecha: 2026-12-04.
 
 El Delta de los islotes abre por defecto y los cinco mapas se eligen encima del río.
 

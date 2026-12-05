@@ -1,0 +1,70 @@
+import { CatmullRomCurve3, MathUtils, Vector3 } from "three";
+import { f1CircuitData } from "./f1CircuitData.ts";
+
+export type CircuitId = keyof typeof f1CircuitData;
+export const defaultCircuit: CircuitId = "monaco";
+export const f1Circuits = f1CircuitData;
+export const circuitIds = Object.keys(f1Circuits) as CircuitId[];
+export const isCircuitId = (value: string): value is CircuitId => Object.prototype.hasOwnProperty.call(f1Circuits, value);
+
+export function raceSeedRandom(seed: string) {
+  let value = 2166136261;
+  for (const char of seed) value = Math.imul(value ^ char.charCodeAt(0), 16777619);
+  return () => {
+    value = (value + 0x6D2B79F5) | 0;
+    let bits = Math.imul(value ^ (value >>> 15), value | 1);
+    bits ^= bits + Math.imul(bits ^ (bits >>> 7), bits | 61);
+    return ((bits ^ (bits >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function deformCircuit(points: readonly [number, number][], seed?: string) {
+  if (!seed) return points;
+  const random = raceSeedRandom(seed);
+  const width = Math.max(...points.map(([x, z]) => Math.hypot(x, z)), 1);
+  const stretchX = .84 + random() * .32;
+  const stretchZ = .84 + random() * .32;
+  const shapeX = .07 + random() * .065;
+  const shapeZ = .06 + random() * .085;
+  const phaseX = random() * Math.PI * 2;
+  const phaseZ = random() * Math.PI * 2;
+  // Stretch and bend the entire layout. Nearby sections keep their order through narrow corners.
+  return points.map(([x, z]): [number, number] => [
+    x * stretchX + Math.sin(z / width * 1.65 + phaseX) * shapeX * width,
+    z * stretchZ + Math.sin(x / width * 1.65 + phaseZ) * shapeZ * width,
+  ]);
+}
+
+export function circuitCenterline(id: CircuitId, variant?: string) {
+  const source = f1Circuits[id].points.map(([x, z]): [number, number] => [x, z]);
+  const outline = deformCircuit(source, variant);
+  const curve = new CatmullRomCurve3(outline.map(([x, z]) => new Vector3(x, 0, z)), true);
+  curve.arcLengthDivisions = 1600;
+  return curve;
+}
+
+export function circuitOverpass(id: CircuitId, curve: CatmullRomCurve3) {
+  if (id !== "suzuka") return undefined;
+  const steps = 260;
+  const points = curve.getSpacedPoints(steps);
+  for (let a = 0; a < steps; a++) {
+    const from = points[a], end = points[a + 1];
+    const ax = end.x - from.x, az = end.z - from.z;
+    for (let b = a + 10; b < steps - (10 - Math.min(a, 10)); b++) {
+      const start = points[b], to = points[b + 1];
+      const bx = to.x - start.x, bz = to.z - start.z;
+      const cross = ax * bz - az * bx;
+      if (Math.abs(cross) < .001) continue;
+      const dx = start.x - from.x, dz = start.z - from.z;
+      const u = (dx * bz - dz * bx) / cross, v = (dx * az - dz * ax) / cross;
+      if (u >= 0 && u <= 1 && v >= 0 && v <= 1) return (b + v) / steps;
+    }
+  }
+  return undefined;
+}
+
+export function overpassHeight(progress: number, crossing: number | undefined, rise: number) {
+  if (crossing === undefined) return 0;
+  const distance = Math.abs(progress - crossing);
+  return rise * (1 - MathUtils.smoothstep(Math.min(distance, 1 - distance), .009, .034));
+}

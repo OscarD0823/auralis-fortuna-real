@@ -1,7 +1,8 @@
 import * as THREE from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { createRaceRenderer } from "../../shared/rendering/createRaceRenderer";
+import { createSurfaceTexture, outdoorReflection } from "../../shared/rendering/outdoorMaterials";
+import { broadcastShot } from "../../shared/racing/raceView";
 import {
   getMarbleMotion,
   getTrackPosition,
@@ -23,7 +24,7 @@ import { trackFrameQuaternion } from "./marbleTrackFrame";
 import { addMarbleFoundry, marbleYards } from "./marbleFoundry";
 
 export type MarbleRaceVisualPhase = "ready" | "racing" | "finished";
-export type MarbleFollowCameraStyle = "chase" | "onboard" | "trackside" | "aerial";
+export type MarbleFollowCameraStyle = "chase" | "onboard" | "trackside" | "aerial" | "broadcast";
 
 interface TrackWorldPoint {
   position: THREE.Vector3;
@@ -79,10 +80,12 @@ interface MarbleSceneState {
   followCameraForward: THREE.Vector3;
   racerPositions: THREE.Vector3[];
   activeFollowRacerId: string | null;
+  broadcastAnchor: number;
   contentWidth: number;
   contentDepth: number;
   projectedContentWidth: number;
   projectedContentHeight: number;
+  closedTrack: boolean;
   animatedParts: AnimatedPart[];
   weatherFeatures: { event: MarbleTrackEvent; group: THREE.Group }[];
   glowMaterials: THREE.MeshStandardMaterial[];
@@ -105,12 +108,8 @@ const reflectionEnvironments = new WeakMap<THREE.WebGLRenderer, THREE.WebGLRende
 const getReflectionEnvironment = (renderer: THREE.WebGLRenderer) => {
   let environment = reflectionEnvironments.get(renderer);
   if (!environment) {
-    const room = new RoomEnvironment();
-    const generator = new THREE.PMREMGenerator(renderer);
-    try {
-      environment = generator.fromScene(room, 0.04);
-      reflectionEnvironments.set(renderer, environment);
-    } finally { room.dispose(); generator.dispose(); }
+    environment = outdoorReflection(renderer, new THREE.Vector3(-9, 21, 12));
+    reflectionEnvironments.set(renderer, environment);
   }
   return environment.texture;
 };
@@ -128,6 +127,7 @@ const FOLLOW_CAMERA_FOV: Record<MarbleFollowCameraStyle, number> = {
   onboard: 68,
   trackside: 58,
   aerial: 53,
+  broadcast: 53,
 };
 const CAMERA_CLEARANCE_POSES = [
   { back: 1.8, side: 0, height: 3.2 },
@@ -153,13 +153,15 @@ const trackWorldDepth = (track: MarbleTrack) => WORLD_DEPTH * track.mapScale;
 const trackElevation = (track: MarbleTrack, progress: number) => {
   const phase = (hashText(track.signature) % 628) / 100;
   const piece = getTrackPosition(track.points, progress);
-  return 0.58 + piece.elevation + Math.sin(progress * Math.PI * 7 + phase) * 0.018;
+  return 0.58 + piece.elevation + Math.sin(progress * Math.PI * (track.closed ? 8 : 7) + phase) * 0.018;
 };
 
 const worldPointAt = (track: MarbleTrack, progress: number): TrackWorldPoint => {
   const clamped = THREE.MathUtils.clamp(progress, 0, 1);
-  const before = getTrackPosition(track.points, Math.max(0, clamped - 0.002));
-  const after = getTrackPosition(track.points, Math.min(1, clamped + 0.002));
+  const beforeProgress = track.closed ? (clamped + .998) % 1 : Math.max(0, clamped - .002);
+  const afterProgress = track.closed ? (clamped + .002) % 1 : Math.min(1, clamped + .002);
+  const before = getTrackPosition(track.points, beforeProgress);
+  const after = getTrackPosition(track.points, afterProgress);
   const source = getTrackPosition(track.points, clamped);
   const position = new THREE.Vector3(
     (source.x - 0.5) * trackWorldWidth(track),
@@ -168,7 +170,7 @@ const worldPointAt = (track: MarbleTrack, progress: number): TrackWorldPoint => 
   );
   const tangent = new THREE.Vector3(
     (after.x - before.x) * trackWorldWidth(track),
-    trackElevation(track, Math.min(1, clamped + 0.002)) - trackElevation(track, Math.max(0, clamped - 0.002)),
+    trackElevation(track, afterProgress) - trackElevation(track, beforeProgress),
     (after.y - before.y) * trackWorldDepth(track),
   ).normalize();
   const flatTangent = new THREE.Vector3(tangent.x, 0, tangent.z).normalize();
@@ -327,43 +329,6 @@ const createTrackSamples = (track: MarbleTrack, participantCount: number) => {
   return Array.from({ length: count }, (_, index) => worldPointAt(track, index / (count - 1)));
 };
 
-const createGrainTexture = (concrete: boolean) => {
-  const canvas = document.createElement("canvas");
-  const size = 128;
-  canvas.width = size;
-  canvas.height = size;
-  const context = canvas.getContext("2d");
-  if (context) {
-    const pixels = context.createImageData(size, size);
-    let grain = 2617;
-    for (let y = 0; y < size; y += 1) {
-      for (let x = 0; x < size; x += 1) {
-        grain = (Math.imul(grain, 1664525) + 1013904223) >>> 0;
-        const noise = (grain >>> 24) / 255 - 0.5;
-        const u = x / size * Math.PI * 2;
-        const v = y / size * Math.PI * 2;
-        const wear = concrete
-          ? 10 * Math.sin(u * 3 + v * 2 + Math.sin(v * 2) * 2) * Math.cos(v * 5 - u * 2)
-            + 6 * Math.sin(u - v * 2 + Math.cos(u + v))
-          : 9 * Math.sin(u * 5 + Math.sin(v * 2)) + 3 * Math.cos(v * 12);
-        const shade = 205 + wear + noise * (concrete ? 49 : 35);
-        const index = (y * size + x) * 4;
-        pixels.data[index] = shade;
-        pixels.data[index + 1] = shade;
-        pixels.data[index + 2] = shade;
-        pixels.data[index + 3] = 255;
-      }
-    }
-    context.putImageData(pixels, 0, 0);
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.anisotropy = 8;
-  return texture;
-};
-
 const createMarbleSurfaceTexture = () => {
   const canvas = document.createElement("canvas");
   canvas.width = 256;
@@ -379,7 +344,7 @@ const createMarbleSurfaceTexture = () => {
         const strata = latitude * 7.2 + distortion;
         const vein = Math.sin(strata + .29 * Math.sin(longitude * 7 - latitude * 4));
         const dust = Math.sin(longitude * 127 + latitude * 95) * Math.sin(longitude * 95 - latitude * 131);
-        const shade = 204 + vein * 19 + Math.max(0, vein) ** 18 * 25 + dust * 8;
+        const shade = 203 + vein * 14 + Math.max(0, vein) ** 26 * 31 + dust * 5;
         const index = (y * canvas.width + x) * 4;
         pixels.data[index] = shade;
         pixels.data[index + 1] = shade;
@@ -524,8 +489,8 @@ const addTrackBody = (
   const deck = addMesh(trackGroup, createRibbonGeometry(samples, width + 0.58, 0, 0.64), deckMaterial);
   deck.castShadow = true;
   deck.receiveShadow = true;
-  const deckTexture = createGrainTexture(false);
-  deckTexture.repeat.set(1, track.lengthMeters / width);
+  const deckTexture = createSurfaceTexture("steel");
+  deckTexture.repeat.set(1.2, track.lengthMeters / (width * 2.2));
   const surfaceColors: Record<TrackSurface, THREE.Color> = {
     steel: new THREE.Color(0x9b9f98),
     grip: new THREE.Color(0xa18a6a),
@@ -537,9 +502,9 @@ const addTrackBody = (
     vertexColors: true,
     map: deckTexture,
     bumpMap: deckTexture,
-    bumpScale: 0.034,
-    metalness: 0.12,
-    roughness: 0.88,
+    bumpScale: 0.028,
+    metalness: 0.28,
+    roughness: 0.73,
   });
   const laneGeometry = createRibbonGeometry(samples, width, 0.07, 0.1);
   const laneColors: number[] = [];
@@ -1218,7 +1183,7 @@ const addStartFinishAndBay = (scene: THREE.Scene, race: PreparedMarbleRace) => {
   for (let lamp = -1; lamp <= 1; lamp += 1) {
     addMesh(bay, new THREE.SphereGeometry(.078, 9, 6), glowMaterial(0xe6b356, .64), [lamp * .27, 1.9, -.197]);
   }
-  const startLabel = createLabelSprite("SALIDA", "#eee0ba", true, true);
+  const startLabel = createLabelSprite(track.closed ? "SALIDA / META" : "SALIDA", "#eee0ba", true, true);
   startLabel.position.set(0, 2.53, 0);
   startLabel.scale.multiplyScalar(1.52);
   bay.add(startLabel);
@@ -1230,6 +1195,22 @@ const addStartFinishAndBay = (scene: THREE.Scene, race: PreparedMarbleRace) => {
   const squares = 12;
   for (let index = 0; index < squares; index += 1) {
     addMesh(finishGroup, new THREE.BoxGeometry(width / squares, 0.045, 0.34), metalMaterial(index % 2 ? 0x050708 : 0xf2f2df, 0.4), [-width / 2 + width / squares * (index + 0.5), 0.13, 0]);
+  }
+  if (track.closed) {
+    for (const [index, progress] of [.333, .666].entries()) {
+      const sector = new THREE.Group();
+      orientGroupOnTrack(sector, track, progress);
+      scene.add(sector);
+      const lamp = glowMaterial(index === 0 ? 0x16b7a2 : 0xe6b356, .92);
+      for (const side of [-1, 1]) {
+        addMesh(sector, new THREE.BoxGeometry(.16, 1.34, .16), paintedSteel, [side * width * .65, .56, 0]);
+        addMesh(sector, new THREE.BoxGeometry(.24, .36, .26), lamp, [side * width * .65, 1.21, 0]);
+      }
+      const label = createLabelSprite(`SECTOR ${index + 2}`, "#eee0ba", true);
+      label.position.set(0, 1.45, 0);
+      sector.add(label);
+    }
+    return;
   }
   for (const side of [-1, 1]) {
     addMesh(finishGroup, new THREE.BoxGeometry(.31, 2.02, .38), paintedSteel, [side * width * .65, .86, 0]);
@@ -1247,7 +1228,7 @@ const addEnvironment = (scene: THREE.Scene, track: MarbleTrack, samples: readonl
   const { mapScale } = track;
   scene.background = new THREE.Color(yard.backdrop);
   scene.fog = new THREE.FogExp2(yard.backdrop, 0.0046 / Math.sqrt(mapScale));
-  addMarbleFoundry(scene, track, samples.map(sample => sample.position), createGrainTexture(true));
+  addMarbleFoundry(scene, track, samples.map(sample => sample.position), createSurfaceTexture("concrete"));
 
   scene.add(new THREE.HemisphereLight(0xd9e6e4, 0x665848, 1.13));
   const key = new THREE.DirectionalLight(track.difficulty === "hard" ? 0xffe1b8 : 0xffe7c9, 2.65);
@@ -1395,7 +1376,7 @@ const buildScene = (renderer: THREE.WebGLRenderer, race: PreparedMarbleRace, key
   try {
   const camera = new THREE.OrthographicCamera(-16, 16, 11, -11, 0.1, 90);
   camera.name = "CAM_MarbleRace";
-  const followCamera = new THREE.PerspectiveCamera(64, 1, 0.12, 250);
+  const followCamera = new THREE.PerspectiveCamera(64, 1, 0.12, 410);
   followCamera.name = "CAM_MarblePOV";
   const animatedParts: AnimatedPart[] = [];
   const glowMaterials: THREE.MeshStandardMaterial[] = [];
@@ -1423,23 +1404,25 @@ const buildScene = (renderer: THREE.WebGLRenderer, race: PreparedMarbleRace, key
   trackBounds.expandByScalar(1.4);
   const contentCenter = trackBounds.getCenter(new THREE.Vector3());
   const contentSize = trackBounds.getSize(new THREE.Vector3());
+  const closedTrack = Boolean(race.track.closed);
+  const trackSpan = Math.max(contentSize.x, contentSize.z);
   const cameraDepthDirection = bayStart.position.z < contentCenter.z ? -1 : 1;
   const cameraSide = hashText(race.track.seed) % 2 === 0 ? 1 : -1;
-  const overviewHeight = 19 + race.track.mapScale * 4.2 + Math.max(0, contentSize.y * 0.82);
-  const overviewCameraTarget = new THREE.Vector3(contentCenter.x, Math.max(0.2, contentCenter.y * 0.42), contentCenter.z);
+  const overviewHeight = closedTrack ? Math.max(90, trackSpan * .98) : 19 + race.track.mapScale * 4.2 + Math.max(0, contentSize.y * 0.82);
+  const overviewCameraTarget = new THREE.Vector3(contentCenter.x, Math.max(0.2, contentCenter.y * (closedTrack ? 1 : .42)), contentCenter.z);
   const overviewCameraPosition = new THREE.Vector3(
-    contentCenter.x + 11.5 * race.track.mapScale * cameraSide,
+    contentCenter.x + (closedTrack ? trackSpan * .10 : 11.5 * race.track.mapScale) * cameraSide,
     overviewHeight,
-    contentCenter.z + 16.5 * race.track.mapScale * cameraDepthDirection,
+    contentCenter.z + (closedTrack ? trackSpan * .46 : 16.5 * race.track.mapScale) * cameraDepthDirection,
   );
   const cameraForward = overviewCameraTarget.clone().sub(overviewCameraPosition).normalize();
   const cameraRight = cameraForward.clone().cross(Y_AXIS).normalize();
-  const overlayClearance = Math.min(2.35, contentSize.x * 0.085);
+  const overlayClearance = closedTrack ? 0 : Math.min(2.35, contentSize.x * 0.085);
   overviewCameraPosition.addScaledVector(cameraRight, overlayClearance);
   overviewCameraTarget.addScaledVector(cameraRight, overlayClearance);
   const sceneBounds = trackBounds.clone()
-    .expandByPoint(new THREE.Vector3(-22 * race.track.mapScale, -2, -17.5 * race.track.mapScale))
-    .expandByPoint(new THREE.Vector3(22 * race.track.mapScale, -2, 17.5 * race.track.mapScale));
+    .expandByPoint(new THREE.Vector3(-51 * race.track.mapScale, -2, -45 * race.track.mapScale))
+    .expandByPoint(new THREE.Vector3(51 * race.track.mapScale, 5, 45 * race.track.mapScale));
   camera.far = cameraFarDistance(overviewCameraPosition, sceneBounds);
   camera.updateProjectionMatrix();
   const cameraUp = cameraRight.clone().cross(cameraForward).normalize();
@@ -1500,11 +1483,14 @@ const buildScene = (renderer: THREE.WebGLRenderer, race: PreparedMarbleRace, key
   addStartFinishAndBay(scene, race);
 
   const sphereDetail = count > 150 ? [9, 6] : count > 100 ? [11, 7] : count > 40 ? [16, 10] : [18, 10];
-  const marbleMaterial = new THREE.MeshStandardMaterial({
+  const marbleMaterial = new THREE.MeshPhysicalMaterial({
     map: createMarbleSurfaceTexture(),
-    roughness: 0.56,
+    roughness: 0.34,
     metalness: 0.015,
-    envMapIntensity: 0.48,
+    envMapIntensity: 0.72,
+    clearcoat: .48,
+    clearcoatRoughness: .17,
+    specularIntensity: .63,
   });
   const racers = new THREE.InstancedMesh(new THREE.SphereGeometry(1, sphereDetail[0], sphereDetail[1]), marbleMaterial, count);
   racers.name = "SM_MarbleRacers";
@@ -1690,10 +1676,12 @@ const buildScene = (renderer: THREE.WebGLRenderer, race: PreparedMarbleRace, key
     followCameraForward: new THREE.Vector3(0, 0, 1),
     racerPositions: race.racers.map(() => new THREE.Vector3()),
     activeFollowRacerId: null,
+    broadcastAnchor: 0,
     contentWidth: contentSize.x,
     contentDepth: contentSize.z,
     projectedContentWidth,
     projectedContentHeight,
+    closedTrack,
     animatedParts: activeAnimatedParts,
     weatherFeatures,
     glowMaterials: activeGlowMaterials,
@@ -1816,11 +1804,13 @@ const resizeRenderer = (state: MarbleSceneState, canvas: HTMLCanvasElement) => {
   state.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelRatioLimit) * state.resolutionScale);
   state.renderer.setSize(width, height, false);
   const aspect = width / height;
-  const paddedWidth = state.projectedContentWidth * 0.96;
-  const paddedHeight = state.projectedContentHeight;
-  const viewHeight = THREE.MathUtils.clamp(Math.max(paddedHeight, paddedWidth / aspect), 12, 160);
-  state.camera.left = -(viewHeight * aspect) / 2;
-  state.camera.right = (viewHeight * aspect) / 2;
+  const paddedWidth = state.projectedContentWidth * (state.closedTrack ? 1.42 : .96);
+  const paddedHeight = state.projectedContentHeight * (state.closedTrack ? 1.16 : 1);
+  const fittedHeight = Math.max(12, paddedHeight, paddedWidth / aspect);
+  const viewHeight = state.closedTrack ? fittedHeight : Math.min(fittedHeight, 160);
+  const viewWidth = viewHeight * aspect;
+  state.camera.left = -viewWidth * (state.closedTrack ? .39 : .5);
+  state.camera.right = viewWidth * (state.closedTrack ? .61 : .5);
   state.camera.top = viewHeight / 2;
   state.camera.bottom = -viewHeight / 2;
   state.camera.updateProjectionMatrix();
@@ -2006,13 +1996,18 @@ export const drawMarbleRace3D = (
       const followedRacer = race.racers[followIndex];
       const raceElapsed = Math.max(0, elapsedMs - introMs);
       const motion = getMarbleMotion(followedRacer, race.track, raceElapsed);
+      const shot = followCameraStyle === "broadcast" ? broadcastShot(raceElapsed, state.reducedMotion) : undefined;
+      const followIdentity = `${followRacerId}:${followCameraStyle}${shot ? `:${shot.cut}` : ""}`;
       const trackPoint = sampleWorldPoint(state.trackSamples, motion.progress, state.motionPoint);
       const lookAheadProgress = offsetCameraProgress(state.cameraPathDistances, motion.progress, 4);
       const lookAheadPoint = sampleWorldPoint(state.trackSamples, lookAheadProgress, state.lookAheadPoint);
       const followedRadius = race.racers.length > 150 ? 0.085 : race.racers.length > 90 ? 0.105 : race.racers.length > 48 ? 0.13 : race.racers.length > 22 ? 0.16 : 0.22;
       const framing = marbleChaseFraming(trackPoint.tangent.dot(lookAheadPoint.tangent), followedRadius);
       const followDistance = framing.distance;
-      const cameraAnchorProgress = offsetCameraProgress(state.cameraPathDistances, motion.progress, -followDistance);
+      if (shot && state.activeFollowRacerId !== followIdentity) {
+        state.broadcastAnchor = offsetCameraProgress(state.cameraPathDistances, motion.progress, 7 * shot.span);
+      }
+      const cameraAnchorProgress = shot ? state.broadcastAnchor : offsetCameraProgress(state.cameraPathDistances, motion.progress, -followDistance);
       const cameraAnchorPoint = sampleWorldPoint(state.trackSamples, cameraAnchorProgress, state.cameraAnchorPoint);
       const launchRetreat = followCameraStyle === "chase"
         ? Math.max(0, followDistance - trackPoint.position.distanceTo(cameraAnchorPoint.position)) * (cameraAnchorProgress === 0 ? 1 : 0)
@@ -2035,14 +2030,14 @@ export const drawMarbleRace3D = (
         : followCameraStyle === "aerial"
           ? 9.4
           : 0;
-      const cameraHeight = followCameraStyle === "onboard"
+      const cameraHeight = shot ? Math.max(3.7, 10 * shot.height) : followCameraStyle === "onboard"
         ? followedRadius + 0.32
         : followCameraStyle === "trackside"
           ? 4.3 + followedRadius
         : followCameraStyle === "aerial"
           ? 8
           : framing.height + followedRadius;
-      const cameraShoulder = followCameraStyle === "onboard"
+      const cameraShoulder = shot ? 7.6 * shot.side : followCameraStyle === "onboard"
         ? 0
         : cameraSide * (
           followCameraStyle === "trackside"
@@ -2050,12 +2045,12 @@ export const drawMarbleRace3D = (
             : followCameraStyle === "aerial" ? 1.8 : 0.75
         );
       const desiredPosition = state.positionVector.copy(
-        followCameraStyle === "chase" ? cameraAnchorPoint.position : followFocus,
+        followCameraStyle === "chase" || shot ? cameraAnchorPoint.position : followFocus,
       )
         .addScaledVector(followCameraStyle === "chase" ? cameraAnchorPoint.up : trackPoint.up, cameraHeight)
         .addScaledVector(state.followCameraForward, -cameraDistance)
         .addScaledVector(cameraAnchorPoint.tangent, -launchRetreat)
-        .addScaledVector(followCameraStyle === "chase" ? cameraAnchorPoint.normal : trackPoint.normal, cameraShoulder);
+        .addScaledVector(followCameraStyle === "chase" || shot ? cameraAnchorPoint.normal : trackPoint.normal, cameraShoulder);
       const minimumCameraHeight = followCameraStyle === "onboard"
         ? trackPoint.position.y + followedRadius * 2 + 0.32
         : followCameraStyle === "chase"
@@ -2086,7 +2081,7 @@ export const drawMarbleRace3D = (
       const desiredTarget = state.stagingVector.copy(followFocus)
         .lerp(
           lookAheadPoint.position,
-          followCameraStyle === "onboard" ? 1 : followCameraStyle === "trackside" ? 0.2 : followCameraStyle === "aerial" ? 0.18 : framing.anticipation,
+          shot ? .16 : followCameraStyle === "onboard" ? 1 : followCameraStyle === "trackside" ? 0.2 : followCameraStyle === "aerial" ? 0.18 : framing.anticipation,
         )
         .addScaledVector(trackPoint.up, followCameraStyle === "chase" ? 0.08 : followedRadius * 0.45 + (followCameraStyle === "onboard" ? 0.58 : 0.24));
       state.cameraSightOrigin.copy(followFocus).addScaledVector(trackPoint.up, followedRadius + 0.28);
@@ -2110,13 +2105,12 @@ export const drawMarbleRace3D = (
           }
         }
       }
-      const followIdentity = `${followRacerId}:${followCameraStyle}`;
       if (state.activeFollowRacerId !== followIdentity) {
         state.followCamera.position.copy(desiredPosition);
         state.followCameraTarget.copy(desiredTarget);
         state.racerLabels.forEach((label) => { label.visible = false; });
       } else {
-        translateMarbleCamera(state.followCamera.position, state.followCameraTarget, state.followAnchorPosition, trackPoint.position);
+        if (!shot) translateMarbleCamera(state.followCamera.position, state.followCameraTarget, state.followAnchorPosition, trackPoint.position);
         const cameraResponse = marbleCameraResponse(cameraDeltaMs, followCameraStyle === "onboard" ? 80 : 145, state.reducedMotion);
         state.followCamera.position.lerp(desiredPosition, cameraResponse);
         state.followCameraTarget.lerp(desiredTarget, Math.min(1, cameraResponse * 1.28));
@@ -2144,7 +2138,7 @@ export const drawMarbleRace3D = (
           canvas.dataset.cameraOcclusionGuard = "obstacle";
         }
       }
-      const desiredFov = FOLLOW_CAMERA_FOV[followCameraStyle];
+      const desiredFov = shot ? 66 / Math.sqrt(shot.zoom) : FOLLOW_CAMERA_FOV[followCameraStyle];
       if (state.followCamera.fov !== desiredFov) {
         state.followCamera.fov = desiredFov;
         state.followCamera.updateProjectionMatrix();
@@ -2181,12 +2175,13 @@ export const drawMarbleRace3D = (
       beaconMaterial.opacity = state.reducedMotion ? 0.72 : 0.6 + Math.sin(elapsedSeconds * 4.2) * 0.12;
       state.activeFollowRacerId = followIdentity;
       renderCamera = state.followCamera;
-      const cameraStyleLabel = followCameraStyle === "onboard"
+      const cameraStyleLabel = shot ? "broadcast-tv" : followCameraStyle === "onboard"
         ? "onboard-marble"
         : followCameraStyle === "trackside"
           ? "trackside-rail"
           : followCameraStyle === "aerial" ? "aerial-follow" : "cinematic-chase";
       if (canvas.dataset.cameraStyle !== cameraStyleLabel) canvas.dataset.cameraStyle = cameraStyleLabel;
+      canvas.dataset.broadcastShot = shot?.label ?? "";
       canvas.dataset.cameraRecovery = motion.recovering ? "active" : "none";
       canvas.dataset.trackEvent = motion.activeTrackEvent ?? "none";
       const cameraMode = `marble-${followedRacer.participant.id}-${followCameraStyle}`;
@@ -2199,6 +2194,7 @@ export const drawMarbleRace3D = (
       if (phase !== "finished") state.selectedRing.visible = false;
       state.activeFollowRacerId = null;
       if (canvas.dataset.cameraStyle !== "overview") canvas.dataset.cameraStyle = "overview";
+      canvas.dataset.broadcastShot = "";
       if (canvas.dataset.cameraMode !== "overview") canvas.dataset.cameraMode = "overview";
       canvas.dataset.cameraRecovery = "none";
       canvas.dataset.cameraOcclusionGuard = "clear";

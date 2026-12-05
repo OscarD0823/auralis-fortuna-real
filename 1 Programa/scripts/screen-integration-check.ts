@@ -18,7 +18,7 @@ const winner: RoundResult = {
   createdAt: new Date(0).toISOString(),
 };
 
-const games = ["cards", "pinball", "marbles", "ducks", "duck-race"] as const;
+const games = ["cards", "pinball", "marbles", "ducks", "duck-race", "karts"] as const;
 for (const game of games) {
   const gameWinner = { ...winner, id: `${game}-winner`, game };
   if (resolveFinalWinner(null, gameWinner, 1)?.id !== gameWinner.id) {

@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -51,18 +53,21 @@ import type {
 } from "./core/types";
 import { CardGame } from "./games/cards/CardGame";
 import { prepareCardRound, type CardAssignment } from "./games/cards/cardDeck";
-import { DuckRace } from "./games/duck-race/DuckRace";
-import { defaultDuckRaceSettings, prepareDuckRace } from "./games/duck-race/duckRaceEngine";
+import { defaultDuckRaceSettings, type DuckRacePlan } from "./games/duck-race/duckRaceEngine";
+import type { PreparedKartRace } from "./games/karts/kartEngine";
+import type { KartRaceSettings } from "./games/karts/kartTrack";
+import { defaultCircuit } from "./shared/racing/f1Circuits";
 import { DuckHunt } from "./games/ducks/DuckHunt";
 import { duckStartingLivesFromSeed } from "./games/ducks/duckCommitment";
 import type { DuckContestant } from "./games/ducks/duckHuntEngine";
-import { MarbleRace } from "./games/marbles/MarbleRace";
 import {
+  defaultMarbleRaceSettings,
   difficultyLabels,
   prepareMarbleRace,
   powerLabels,
   powersByDifficulty,
   type MarbleRacer,
+  type MarbleRaceSettings,
   type MarbleTrack,
 } from "./games/marbles/marbleRaceEngine";
 import { RouletteWheel } from "./games/roulette/RouletteWheel";
@@ -88,9 +93,13 @@ import { AppUpdater } from "./shared/components/AppUpdater";
 import { AuthorCard } from "./shared/components/AuthorCard";
 import { WebAppPanel } from "./shared/web/WebAppPanel";
 import { currentVersion, ReleaseHistory } from "./shared/releases/ReleaseHistory";
-import { GameDemoModal } from "./shared/tutorial/GameDemoModal";
 import { GuidedTour } from "./shared/tutorial/GuidedTour";
 import { gameGuides, type TutorialId } from "./shared/tutorial/tutorialContent";
+
+const KartRace = lazy(() => import("./games/karts/KartRace").then(module => ({ default: module.KartRace })));
+const DuckRace = lazy(() => import("./games/duck-race/DuckRace").then(module => ({ default: module.DuckRace })));
+const MarbleRace = lazy(() => import("./games/marbles/MarbleRace").then(module => ({ default: module.MarbleRace })));
+const GameDemoModal = lazy(() => import("./shared/tutorial/GameDemoModal").then(module => ({ default: module.GameDemoModal })));
 
 const secureRandomDegrees = () => {
   const values = new Uint32Array(1);
@@ -110,6 +119,7 @@ const estimatedEliminationSeconds: Record<GameId, number> = {
   marbles: 17,
   ducks: 8,
   "duck-race": 30,
+  karts: 42,
 };
 
 const formatEstimatedDuration = (
@@ -156,6 +166,9 @@ function App() {
   const [cardRoundKey, setCardRoundKey] = useState(0);
   const [raceRoundKey, setRaceRoundKey] = useState(0);
   const [duckRaceSettings, setDuckRaceSettings] = useState(defaultDuckRaceSettings);
+  const [kartRaceSettings, setKartRaceSettings] = useState<KartRaceSettings>({ course: defaultCircuit, laps: 2 });
+  const [marbleCircuitSettings, setMarbleCircuitSettings] = useState(defaultMarbleRaceSettings);
+  const [kartPractice, setKartPractice] = useState(false);
   const [duckRoundKey, setDuckRoundKey] = useState(0);
   const [activeTutorial, setActiveTutorial] = useState<TutorialId | null>(null);
   const [demoGame, setDemoGame] = useState<GameId | null>(null);
@@ -251,6 +264,7 @@ function App() {
   const sessionWinner =
     mode === "direct" ? null : history.find((result) => result.kind === "winner") ?? null;
   const duckRaceWinner = screen === "duck-race" ? resolveFinalWinner(sessionWinner, latestResult, activeParticipants.length) : null;
+  const kartRaceWinner = screen === "karts" && !kartPractice ? resolveFinalWinner(sessionWinner, latestResult, activeParticipants.length) : null;
   const sessionCommitted = activeSession?.status === "committed";
   const roundLocked = roundAnimating || sessionCommitted;
 
@@ -318,7 +332,17 @@ function App() {
     setCardRoundKey((key) => key + 1);
     setRaceRoundKey((key) => key + 1);
     setDuckRoundKey((key) => key + 1);
+    setKartPractice(false);
     setScreen(activeSession?.status === "committed" ? activeSession.game : game);
+    fortunaAudio.playEnterGame();
+  };
+
+  const openKartPractice = () => {
+    if (!requestCommittedCancellation("abrir la práctica de karts")) return;
+    setKartPractice(true);
+    setRaceRoundKey((key) => key + 1);
+    setCurrentResult(null);
+    setScreen("karts");
     fortunaAudio.playEnterGame();
   };
 
@@ -435,7 +459,7 @@ function App() {
   const closeCurrentResult = () => {
     setCurrentResult(null);
     if (screen === "cards") setCardRoundKey((key) => key + 1);
-    if (screen === "marbles" || screen === "duck-race") setRaceRoundKey((key) => key + 1);
+    if (screen === "marbles" || screen === "duck-race" || screen === "karts") setRaceRoundKey((key) => key + 1);
     if (screen === "ducks") setDuckRoundKey((key) => key + 1);
   };
 
@@ -517,10 +541,13 @@ function App() {
     );
   }, [activeParticipants, commitSeededSession, marbleDifficulty, marbleFinishRule, mode, previousWinnerIds]);
 
-  const commitDuckRaceSession = useCallback((seed: string) => {
-    const { commitmentId, selected } = prepareDuckRace(activeParticipants, mode, seed);
+  const commitDuckRaceSession = useCallback(({ seed, commitmentId, selected }: DuckRacePlan) => {
     commitSeededSession(seed, commitmentId, selected.participant.id, selected.number);
-  }, [activeParticipants, commitSeededSession, mode]);
+  }, [commitSeededSession]);
+
+  const commitKartSession = useCallback((plan: PreparedKartRace) => {
+    commitSeededSession(plan.seed, plan.commitmentId, plan.selected.participant.id, plan.selected.number);
+  }, [commitSeededSession]);
 
   const commitDuckSession = useCallback((commitmentId: string, seed: string, survivorId: string) => {
     ensureSession();
@@ -632,6 +659,7 @@ function App() {
             marbleDifficulty={marbleDifficulty}
             onOpenTutorial={() => setActiveTutorial("setup")}
             onOpenDemo={openDemo}
+            onKartPractice={openKartPractice}
           />
         ) : screen === "roulette" ? (
           <RouletteScreen
@@ -687,6 +715,8 @@ function App() {
             latestResult={latestResult}
             mode={mode}
             difficulty={marbleDifficulty}
+            circuitSettings={marbleCircuitSettings}
+            onCircuitSettingsChange={setMarbleCircuitSettings}
             finishRule={marbleFinishRule}
             prize={prize}
             roundNumber={roundNumber}
@@ -709,7 +739,7 @@ function App() {
           <section className="duck-race">
             <div className="stage-heading casino-stage-heading duck-race__heading">
               <div>
-                <span className="eyebrow">BETA · {modeLabels[mode]} · RONDA {roundNumber}</span>
+                <span className="eyebrow">{modeLabels[mode]} · RONDA {roundNumber}</span>
                 <h1>Carrera de Patos</h1>
               </div>
               <div className="race-stage-actions">
@@ -727,11 +757,31 @@ function App() {
                 </button>
               </div>
             ) : (
-              <DuckRace key={raceRoundKey} participants={activeParticipants} mode={mode}
-                initialSeed={activeSession?.game === "duck-race" ? activeSession.roundCommitment?.seed : undefined}
-                settings={duckRaceSettings} onSettingsChange={setDuckRaceSettings}
-                onCommit={commitDuckRaceSession} onFinish={finishRaceSelection} onRestart={restartSession} restartDisabled={roundLocked} />
+              <Suspense fallback={<p className="panel" role="status">Cargando el río…</p>}>
+                <DuckRace key={raceRoundKey} participants={activeParticipants} mode={mode}
+                  initialSeed={activeSession?.game === "duck-race" ? activeSession.roundCommitment?.seed : undefined}
+                  settings={duckRaceSettings} onSettingsChange={setDuckRaceSettings}
+                  onCommit={commitDuckRaceSession} onFinish={finishRaceSelection} onRestart={restartSession} restartDisabled={roundLocked} />
+              </Suspense>
             )}
+          </section>
+        ) : screen === "karts" ? (
+          <section className="kart-screen">
+            <div className="stage-heading casino-stage-heading kart-heading">
+              <div><span className="eyebrow">{kartPractice ? "PRÁCTICA" : `${modeLabels[mode]} · RONDA ${roundNumber}`}</span><h1>Carrera de Karts</h1></div>
+              <button className="text-button race-home-button" type="button" onClick={returnToSetup}><ArrowLeft size={17} /> Volver al inicio</button>
+            </div>
+            {kartRaceWinner || (!kartPractice && activeParticipants.length < 2) ? (
+              <div className="panel duck-race__final">
+                {kartRaceWinner ? <><p>Ganador final</p><h2>{kartRaceWinner.participantName}</h2></> : <p>Se necesitan al menos dos participantes habilitados.</p>}
+                <button className="text-button" type="button" onClick={restartSession} disabled={roundLocked}>Reiniciar con los habilitados</button>
+              </div>
+            ) : <Suspense fallback={<p className="panel" role="status">Cargando circuito…</p>}>
+              <KartRace key={raceRoundKey} participants={activeParticipants} mode={mode} practiceRequested={kartPractice}
+                settings={kartRaceSettings} onSettingsChange={setKartRaceSettings}
+                onPracticeChange={setKartPractice} initialSeed={activeSession?.game === "karts" ? activeSession.roundCommitment?.seed : undefined}
+                onCommit={commitKartSession} onFinish={finishRaceSelection} onRestart={restartSession} restartDisabled={roundLocked} />
+            </Suspense>}
           </section>
         ) : (
           <DucksScreen
@@ -768,7 +818,9 @@ function App() {
         />
       )}
       {activeTutorial && !currentResult && <GuidedTour key={activeTutorial} tutorialId={activeTutorial} onDone={closeTutorial} canNarrate={voiceEnabled && audioVolume > 0} />}
-      {demoGame && !currentResult && <GameDemoModal initialGame={demoGame} onDone={closeDemo} canNarrate={voiceEnabled && audioVolume > 0} />}
+      {demoGame && !currentResult && <Suspense fallback={null}>
+        <GameDemoModal initialGame={demoGame} onDone={closeDemo} canNarrate={voiceEnabled && audioVolume > 0} />
+      </Suspense>}
       {showResults && <ResultsArchive onClose={() => setShowResults(false)} />}
       {showVersions && <ReleaseHistory onClose={() => setShowVersions(false)} />}
       <AppUpdater
@@ -941,6 +993,7 @@ function SetupScreen({
   marbleDifficulty,
   onOpenTutorial,
   onOpenDemo,
+  onKartPractice,
 }: {
   onStart: () => void;
   game: GameId;
@@ -950,6 +1003,7 @@ function SetupScreen({
   marbleDifficulty: MarbleDifficulty;
   onOpenTutorial: () => void;
   onOpenDemo: (game: GameId) => void;
+  onKartPractice: () => void;
 }) {
   const estimatedDuration = formatEstimatedDuration(game, eligibleCount, marbleDifficulty);
   const selectedGuide = gameGuides[isGamePlayable(game) ? game : "roulette"];
@@ -997,7 +1051,7 @@ function SetupScreen({
       <div className="setup-grid">
         <ParticipantPanel />
         <div className="setup-right-column">
-          <DrawSetup onOpenDemo={onOpenDemo} />
+          <DrawSetup onOpenDemo={onOpenDemo} onKartPractice={onKartPractice} />
           <WinnerHistory />
           <div className="setup-help"><button type="button" onClick={onOpenTutorial}><HelpCircle size={16} /> Ayuda del inicio</button><button type="button" disabled={!isGamePlayable(game)} onClick={() => onOpenDemo(game)}><Play size={15} /> Ver demostración</button></div>
         </div>
@@ -1395,6 +1449,8 @@ function MarblesScreen({
   latestResult,
   mode,
   difficulty,
+  circuitSettings,
+  onCircuitSettingsChange,
   finishRule,
   prize,
   roundNumber,
@@ -1417,6 +1473,8 @@ function MarblesScreen({
   latestResult: RoundResult | null;
   mode: DrawMode;
   difficulty: MarbleDifficulty;
+  circuitSettings: MarbleRaceSettings;
+  onCircuitSettingsChange: (settings: MarbleRaceSettings) => void;
   finishRule: MarbleFinishRule;
   prize: string;
   roundNumber: number;
@@ -1469,7 +1527,7 @@ function MarblesScreen({
       <section className="marbles-stage-column">
         <div className="stage-heading casino-stage-heading">
           <div>
-            <span className="eyebrow">BETA · {modeLabels[mode]} · RONDA {roundNumber}</span>
+            <span className="eyebrow">{modeLabels[mode]} · RONDA {roundNumber}</span>
             <h1>Carrera de canicas</h1>
           </div>
           <button className="text-button race-home-button" type="button" onClick={onHome}>
@@ -1485,20 +1543,24 @@ function MarblesScreen({
             <p>El historial conserva el premio y permite habilitarlo para otra carrera.</p>
           </div>
         ) : (
-          <MarbleRace
-            participants={activeParticipants}
-            mode={mode}
-            difficulty={difficulty}
-            finishRule={finishRule}
-            disabled={cannotPlay}
-            previousWinnerIds={previousWinnerIds}
-            initialSeed={initialSeed}
-            onCommit={onCommit}
-            onDifficultyChange={onDifficultyChange}
-            onFinishRuleChange={onFinishRuleChange}
-            onTrackPrepared={setTrackInfo}
-            onFinish={onFinish}
-          />
+          <Suspense fallback={<p className="panel" role="status">Cargando la pista…</p>}>
+            <MarbleRace
+              participants={activeParticipants}
+              mode={mode}
+              difficulty={difficulty}
+              circuitSettings={circuitSettings}
+              onCircuitSettingsChange={onCircuitSettingsChange}
+              finishRule={finishRule}
+              disabled={cannotPlay}
+              previousWinnerIds={previousWinnerIds}
+              initialSeed={initialSeed}
+              onCommit={onCommit}
+              onDifficultyChange={onDifficultyChange}
+              onFinishRuleChange={onFinishRuleChange}
+              onTrackPrepared={setTrackInfo}
+              onFinish={onFinish}
+            />
+          </Suspense>
         )}
       </section>
 
@@ -1508,7 +1570,7 @@ function MarblesScreen({
           <p className="mode-description">
             {mode === "direct"
               ? `La canica que llegue ${finishRule === "first" ? "primera" : "última"} gana. La persona ganadora queda fuera hasta que decidas habilitarla nuevamente.`
-              : `La canica que llegue ${finishRule === "first" ? "primera" : "última"} queda eliminada. En cada ronda se genera una pista nueva.`}
+              : `La canica que llegue ${finishRule === "first" ? "primera" : "última"} queda eliminada. El circuito y las vueltas se conservan para la siguiente ronda.`}
           </p>
           <div className="cards-process-mini marbles-process-mini">
             <span>1 · Pista</span><span>2 · Poderes</span><span>3 · Carrera</span><span>4 · Meta</span>

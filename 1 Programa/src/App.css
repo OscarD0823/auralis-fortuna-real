@@ -1104,6 +1104,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   box-shadow: inset 0 0 24px rgba(255, 169, 41, .09), 0 0 18px rgba(255, 150, 30, .08);
 }
 
+.game-option--karts.is-active { background: #3a342a; color: #ffdcad; border-color: #ce9c6f; }
+
 .mode-options button:disabled {
   cursor: not-allowed;
   opacity: .34;
@@ -3369,7 +3371,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .marble-camera-control__actions {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: minmax(70px,.7fr) minmax(110px,1.3fr);
+  grid-template-columns: minmax(49px,.7fr) minmax(94px,1.3fr) minmax(40px,.5fr);
   gap: 5px;
   margin-top: 5px;
 }

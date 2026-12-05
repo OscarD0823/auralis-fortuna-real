@@ -37,14 +37,12 @@ if (remainingColors.length > 0) {
   throw new Error(`Persisten colores secundarios de bajo contraste: ${remainingColors.join(", ")}`);
 }
 
-const expectedInstruction = "Selecciona Ruleta, Cartas, Canicas 3D, Patos Retro o Carrera de Patos.";
+const expectedInstruction = "Selecciona Ruleta, Cartas, Canicas 3D, Patos Retro, Carrera de Patos o Carrera de Karts.";
 if (!instructions.includes(expectedInstruction)) {
   throw new Error(`Las instrucciones deben contener exactamente: ${expectedInstruction}`);
 }
 
-for (const betaLabel of ["BETA · 3D procedural", "BETA · supervivencia", "BETA · río y obstáculos"]) {
-  if (!setup.includes(betaLabel)) throw new Error(`Falta identificar como beta: ${betaLabel}`);
-}
+if (!setup.includes("BETA · supervivencia") || !setup.includes("Practicar conducción")) throw new Error("Faltan los accesos de Patos Retro o de práctica de karts.");
 if (setup.includes("Pinball") || app.includes("<PinballScreen") || app.includes("./games/pinball/")) {
   throw new Error("Pinball debe estar retirado del menú y del renderizado de producción.");
 }
@@ -94,7 +92,7 @@ if (!duckGame.includes("createDuckHuntClassic(") || !duckScene.includes("pickCla
   || !duckCss.includes("prefers-reduced-motion") || !duckGame.includes("event.repeat") || !duckGame.includes("crosshairRef")) {
   throw new Error("El campo retro debe usar colisión de píxeles, liberar recursos y conservar controles accesibles.");
 }
-for (const game of ["roulette", "cards", "marbles", "ducks", "duck-race"]) {
+for (const game of ["roulette", "cards", "marbles", "ducks", "duck-race", "karts"]) {
   const guideKey = game.includes("-") ? `"${game}"` : game;
   if (!tutorialContent.includes(`${guideKey}: {`)) throw new Error(`Falta la demostración de ${game}.`);
   if (!tutorialContent.includes(`target: \".`)) throw new Error("Las guías deben apuntar a controles reales.");
@@ -114,8 +112,8 @@ if (!app.includes("Ayuda del inicio") || !app.includes("Guía paso a paso")) {
 console.log(JSON.stringify({
   minimumTextSizePx: 12,
   lowContrastTokensRemoved: inaccessibleColors,
-  fivePlayableGamesDocumented: true,
-  betaGamesIdentified: ["marbles", "ducks", "duck-race"],
+  playableGamesDocumented: 6,
+  betaGamesIdentified: ["ducks"],
   pinballRetired: true,
   marbleCameraModes: 4,
   automaticMarbleCameraDirector: true,
@@ -128,6 +126,6 @@ console.log(JSON.stringify({
   duckForestEvents: ["wind", "mist", "fireflies", "storm"],
   participantSearch: true,
   duckModelDetails: ["pixelPupils", "webbedFeet", "fourWingFrames", "pixelShotMask"],
-  guidedDemos: ["roulette", "cards", "marbles", "ducks", "duck-race"],
+  guidedDemos: ["roulette", "cards", "marbles", "ducks", "duck-race", "karts"],
   keyboardAccessibleTutorials: true,
 }, null, 2));

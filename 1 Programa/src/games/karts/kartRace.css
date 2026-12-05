@@ -1,0 +1,81 @@
+.kart-screen {
+  max-width: 1480px;
+  margin-inline: auto;
+  --kart-panel: #202924;
+  --kart-border: #d2b29447;
+  --kart-ink: #f4ecdc;
+  --kart-muted: #bdc8b9;
+  --kart-accent: #edb877;
+}
+.kart-heading h1 { color: var(--kart-ink); }
+.kart-heading .eyebrow { color: var(--kart-accent); }
+.kart-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(225px, 285px); gap: 14px; align-items: start; }
+.kart-main, .kart-ranking { min-width: 0; background: var(--kart-panel); border: 1px solid var(--kart-border); border-radius: 12px; color: var(--kart-ink); }
+.kart-main { overflow: hidden; }
+.kart-configuration, .kart-actions { display: flex; align-items: end; flex-wrap: wrap; gap: 9px 13px; padding: 12px 14px; }
+.kart-configuration label { display: grid; gap: 5px; color: var(--kart-muted); font-size: .74rem; }
+.kart-configuration select { max-width: min(245px, 78vw); }
+.kart-configuration select, .kart-actions select, .kart-mode button, .kart-camera {
+  min-height: 38px; color: var(--kart-ink); background: #283730; border: 1px solid #626d5e; border-radius: 6px;
+  padding: 6px 10px; font: inherit; font-size: .81rem;
+}
+.kart-layout button { cursor: pointer; }
+.kart-layout button:disabled, .kart-layout select:disabled { opacity: .54; cursor: default; }
+.kart-layout :focus-visible { outline: 2px solid #ffe1b7; outline-offset: 2px; }
+.kart-mode { display: flex; gap: 4px; }
+.kart-mode button[aria-pressed="true"] { background: #5a4837; border-color: #b99162; }
+.kart-distance { font-size: .76rem; color: var(--kart-muted); align-self: end; margin: 0 0 9px auto; }
+.kart-arena { position: relative; aspect-ratio: 1.83; background: #8d9b91; overflow: hidden; border-block: 1px solid var(--kart-border); }
+.kart-arena canvas { position: absolute; inset: 0; width: 100%; height: 100%; visibility: hidden; }
+.kart-arena canvas.is-active { visibility: visible; }
+.kart-arena .kart-minimap {
+  inset: auto 12px 12px auto; width: 150px; height: auto; max-width: 36%; border-radius: 8px;
+  border: 1px solid #d6c5a968; background: #17231fdf; pointer-events: none;
+}
+.kart-telemetry { position: absolute; inset: 12px 12px auto; display: flex; flex-wrap: wrap; gap: 5px; pointer-events: none; }
+.kart-telemetry > span, .kart-feedback, .kart-drift { display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px; background: #1c2c28ed; border: 1px solid #ead2a65c; color: #fff3da; border-radius: 5px; font-size: .76rem; font-variant-numeric: tabular-nums; }
+.kart-telemetry svg, .kart-feedback svg { color: #f0be80; }
+.kart-telemetry b { font-size: 1.04rem; }
+.kart-countdown { position: absolute; inset: 32% 8% auto; display: grid; justify-items: center; gap: 5px; text-align: center; color: #fff0d6; text-shadow: 0 2px 7px #111; pointer-events: none; }
+.kart-countdown strong { font-size: clamp(46px, 9vw, 88px); line-height: 1; }
+.kart-countdown small { background: #17231fe8; padding: 5px 9px; border-radius: 4px; font-size: .83rem; }
+.kart-feedback, .kart-drift { position: absolute; bottom: 12px; left: 12px; }
+.kart-drift { left: auto; right: 12px; }
+.kart-arena[data-chase] .kart-drift { bottom: 96px; }
+.kart-drift progress { width: 65px; accent-color: var(--kart-accent); }
+.kart-actions { align-items: center; }
+.kart-actions select { margin-left: auto; }
+.kart-start, .kart-camera { display: inline-flex; gap: 7px; align-items: center; }
+.kart-start { min-height: 42px; padding: 7px 16px; background: #e8b786; color: #33281d; border: 1px solid #f2c9a5; border-radius: 6px; font: inherit; font-size: .88rem; font-weight: 800; }
+.kart-start:hover:not(:disabled) { background: #f3cea5; }
+.kart-driving { padding: 0 14px 12px; }
+.kart-driving p, .kart-ranking p { margin: 2px 0 9px; color: var(--kart-muted); font-size: .77rem; line-height: 1.5; }
+.kart-pedals { display: flex; flex-wrap: wrap; gap: 7px; }
+.kart-pedals button { min-width: 58px; min-height: 42px; background: #32423a; border: 1px solid #6e7867; border-radius: 6px; color: var(--kart-ink); display: grid; align-content: center; justify-items: center; gap: 2px; touch-action: none; }
+.kart-pedals button span { font-size: .67rem; }
+.kart-pedals button:nth-child(-n+2) span { display: none; }
+.kart-pedals button:active { background: #775536; }
+.kart-ranking { padding: 12px; }
+.kart-ranking h2 { margin: 0 0 10px; display: flex; align-items: center; gap: 7px; font-size: .97rem; }
+.kart-ranking h2 svg { color: var(--kart-accent); }
+.kart-ranking ol { margin: 0 0 8px; padding: 0; list-style: none; max-height: 380px; overflow: auto; }
+.kart-ranking li { display: grid; grid-template-columns: 22px 9px minmax(0, 1fr) auto; align-items: center; gap: 7px; min-height: 33px; padding: 0 7px; border-bottom: 1px solid #67756753; font-size: .81rem; }
+.kart-ranking li[data-followed] { background: #574838; }
+.kart-ranking li i { width: 8px; height: 8px; border-radius: 3px; }
+.kart-ranking li strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kart-ranking li small { color: var(--kart-muted); }
+.kart-restart { margin-top: 4px; }
+.kart-error { color: #ffc5ad; padding: 0 14px 9px; }
+@media (max-width: 880px) { .kart-layout { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 550px) {
+  .kart-arena { aspect-ratio: 1.28; }
+  .kart-configuration { align-items: center; }
+  .kart-configuration label:first-child { flex: 1 1 145px; }
+  .kart-distance { margin: 0 0 0 auto; }
+  .kart-actions select { margin-left: 0; max-width: 100%; }
+  .kart-telemetry { inset: 6px 6px auto; }
+  .kart-telemetry > span { padding: 5px; }
+  .kart-arena .kart-minimap { width: 116px; inset: auto 6px 6px auto; }
+  .kart-arena[data-chase] .kart-drift { bottom: 72px; }
+  .kart-pedals button { flex: 1; min-width: 44px; }
+}

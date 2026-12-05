@@ -13,7 +13,7 @@ const roster = (count: number): Participant[] => Array.from({ length: count }, (
 const observed = new Set<DuckIncidentKind>();
 const layouts = new Set<string>();
 const hazardOrders = new Set<string>();
-assert.match(createDuckRaceSeed(), /^dr5-delta-240-/);
+assert.match(createDuckRaceSeed(), /^dr7-monaco\.r-240-1-/);
 assert.equal(prepareDuckRace(roster(4), "direct", "dr1-resume-river").commitmentId,
   "RDP-0C6E57C7C2344CDFE12607E38E1E7431FFA4B239CBC34F69B8C832590EEAF655");
 assert.equal(prepareDuckRace(roster(4), "direct", "dr2-resume-river").commitmentId,

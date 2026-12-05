@@ -51,8 +51,8 @@ export const gameGuides: Record<PlayableGameId, GameGuide> = {
   },
   marbles: {
     title: "Canicas 3D",
-    badge: "BETA",
-    beta: true,
+    badge: "CARRERA 3D",
+    beta: false,
     summary: "Una pista modular cuya longitud, altura, trampas y eventos crecen de verdad con la dificultad.",
     steps: [
       { title: "Define dificultad y llegada", description: "Elige Fácil, Media o Difícil y decide si cuenta la primera o la última canica. Puedes generar otro mapa mientras la ronda no esté sellada.", action: "Comprueba los controles antes de abrir la compuerta." },
@@ -75,14 +75,26 @@ export const gameGuides: Record<PlayableGameId, GameGuide> = {
   },
   "duck-race": {
     title: "Carrera de Patos",
-    badge: "BETA",
-    beta: true,
+    badge: "CARRERA 3D",
+    beta: false,
     summary: "Los patos nadan solos por un río con corrientes, obstáculos, tortugas y cocodrilos.",
     steps: [
       { title: "Prepara la salida", description: "Elige uno de los cinco ríos y escribe la distancia del recorrido. El mapa se ajusta a esa longitud y muestra la duración estimada antes de la salida.", action: "Pulsa Aplicar para ver el nuevo recorrido y después Iniciar carrera." },
       { title: "Sigue las corrientes", description: "Los patos se reparten entre los brazos del río. El agua clara y los saltos los aceleran. El agua oscura y los remolinos los frenan.", action: "Pulsa Seguir de cerca para ver al pato que va delante o elige uno en la lista." },
       { title: "Observa los obstáculos", description: "Los troncos, las piedras y las tortugas desvían a los patos. Un cocodrilo puede atrapar a un pato o dejarlo herido y más lento el resto del recorrido.", action: "La clasificación indica quién está herido o fuera." },
       { title: "Revisa la clasificación", description: "En Ganador directo gana quien cruza primero. En Eliminación sale el último clasificado de cada ronda.", action: "Abre el resultado para ver el premio y guardar el comprobante." },
+    ],
+  },
+  karts: {
+    title: "Carrera de Karts",
+    badge: "CARRERA 3D",
+    beta: false,
+    summary: "Pilotos, derrapes, rampas y objetos en dos circuitos. Puedes conducir en práctica o ver una carrera de sorteo.",
+    steps: [
+      { title: "Prepara la parrilla", description: "Escoge la Cantera del Cobre o el Puerto del Pinar y elige entre dos y cuatro vueltas.", action: "Pulsa Practicar conducción o inicia una carrera con los participantes del sorteo." },
+      { title: "Conduce y derrapa", description: "Conduce con flechas, WASD o los botones táctiles. Frena antes de la curva y mantén Mayús mientras giras.", action: "Suelta el derrape cargado para salir de la curva con turbo." },
+      { title: "Aprovecha la pista", description: "Las franjas y rampas te dan impulso. Las cajas entregan nitro, escudo, un charco o un pulso.", action: "Usa Espacio para activar el objeto. Sigue a un rival de cerca para aprovechar su rebufo." },
+      { title: "Lee la clasificación", description: "Los adelantamientos, el terreno y los objetos cambian el orden de llegada. La tabla cuenta las vueltas y los puestos.", action: "En sorteo gana el primero o sale el último según el modo elegido." },
     ],
   },
 };
@@ -93,7 +105,7 @@ export const guidedTours: Record<TutorialId, GuidedTourStep[]> = {
     { target: ".setup-name-entry", eyebrow: "PASO 1 · UN NOMBRE", title: "Escribe y agrega", description: "Escribe el nombre de una persona en este campo. Presiona Enter o el botón + para añadirla. Repite la operación con las demás personas.", tip: "Ejemplo: escribe Ana López y pulsa +. No pongas una coma si agregas solo una persona." },
     { target: ".setup-participant-actions", eyebrow: "PASO 1 · LISTA COMPLETA", title: "También puedes pegar varios", description: "Pulsa Pegar varios nombres. En el cuadro que se abre, escribe una persona por línea o sepáralas con comas. Después pulsa Agregar nombres.", tip: "Ejemplo: Ana, Bruno, Camila. Los nombres repetidos se omiten; no necesitas numerarlos." },
     { target: ".participant-list--full", eyebrow: "PASO 1 · REVISIÓN", title: "Comprueba tu lista", description: "Aquí verás a todas las personas cargadas. Si hay un error, usa la X junto al nombre para quitarlo y agrégalo de nuevo correctamente.", tip: "Necesitas al menos dos participantes habilitados para entrar al juego." },
-    { target: ".game-options--large", eyebrow: "PASO 2", title: "Elige una experiencia", description: "Ruleta y Cartas son modos clásicos. Canicas, Patos Retro y Carrera de Patos están en beta.", tip: "Seleccionar un juego actualiza inmediatamente las instrucciones inferiores." },
+    { target: ".game-options--large", eyebrow: "PASO 2", title: "Elige una experiencia", description: "Puedes jugar con Ruleta, Cartas, Canicas, Patos Retro, Carrera de Patos o Carrera de Karts.", tip: "Seleccionar un juego actualiza las instrucciones. Puedes practicar Karts sin cargar participantes." },
     { target: ".selected-game-guide", eyebrow: "DEMOSTRACIONES", title: "Aprende antes de jugar", description: "Cada juego incluye una demostración visual de cuatro pasos. Puedes verla antes de añadir nombres o repetirla cuando quieras.", tip: "Pulsa Ver demo paso a paso para explorar el juego seleccionado." },
     { target: ".mode-choice-panel", eyebrow: "PASO 3", title: "Define cómo termina", description: "Ganador directo permite varios premios sin repetir. Eliminación retira participantes hasta dejar un ganador. Aquí también defines el premio y los controles especiales.", tip: "Patos rápidos usa supervivencia de una vida; las partidas antiguas conservan sus tres vidas." },
     { target: ".setup-hero-start", eyebrow: "TODO LISTO", title: "Entra al juego", description: "Cuando los tres indicadores estén verdes, este botón abre el juego seleccionado. Allí verás sus controles reales.", tip: "El tutorial nunca realiza ni altera una partida." },
@@ -111,7 +123,7 @@ export const guidedTours: Record<TutorialId, GuidedTourStep[]> = {
   marbles: [
     { target: ".marble-race-status", eyebrow: "CANICAS · 1", title: "Lee el mapa antes de salir", description: "Dificultad, riesgo, poderes, eventos, altura y cantidad de canicas están resumidos en la cabecera.", tip: "Longitud, escala y separación vertical crecen con la dificultad." },
     { target: ".marble-arena", eyebrow: "CANICAS · 2", title: "Pista modular con niveles", description: "Puentes altos, curvas, túneles y zonas especiales forman un circuito distinto para cada semilla.", tip: "Una canica fuera de pista activa recuperación segura." },
-    { target: ".marble-camera-control", eyebrow: "CANICAS · 3", title: "Mira la acción con contexto", description: "Persecución muestra la canica y el tramo que viene. En los cruces, la cámara detecta la pista superior y desciende por debajo sin atravesar la geometría.", tip: "El mapa gana separación horizontal y vertical según la dificultad; el director evita cambios bruscos." },
+    { target: ".marble-camera-control", eyebrow: "CANICAS · 3", title: "Mira la acción con contexto", description: "Persecución muestra la canica y el tramo que viene. Activa TV para alternar planos de pista, aéreos y abiertos.", tip: "AUTO sigue la posición que decide la ronda." },
     { target: ".marble-power-quick-legend", eyebrow: "CANICAS · 4", title: "Entiende poderes y eventos", description: "El turbo aumenta la velocidad. El hielo, el agua y el tornado actúan donde los ves en la pista.", tip: "El registro avisa cuando las canicas entran en una zona de clima." },
     { target: ".marble-controls", eyebrow: "CANICAS · 5", title: "Configura y abre la compuerta", description: "Elige dificultad y si decide el primero o el último. Después pulsa Iniciar carrera.", tip: "La posición elegida puede ganar o quedar eliminada según el modo general." },
   ],
@@ -122,8 +134,13 @@ export const guidedTours: Record<TutorialId, GuidedTourStep[]> = {
     { target: ".duck-hunt__controls", eyebrow: "PATOS · 4", title: "Dispara o resuelve", description: "Puedes apuntar directamente, usar Siguiente impacto o resolver el orden sellado con controles accesibles.", tip: "Paleta, temblor e inversión son efectos visuales temporales." },
   ],
   "duck-race": [
-    { target: ".duck-race__map-options", eyebrow: "PATOS · RÍO", title: "Configura el recorrido", description: "Elige el río y escribe la distancia. Al pulsar Aplicar, el mapa se adapta y se actualiza la duración estimada.", tip: "La longitud indicada corresponde a la ruta más corta. Otros brazos pueden ser más largos." },
+    { target: ".duck-race__map-options", eyebrow: "PATOS · RÍO", title: "Configura el recorrido", description: "Elige un circuito de F1 o un río de Fortuna Real. Aplica una distancia para adaptar el recorrido y actualizar el tiempo estimado.", tip: "Generar variante cambia la forma a partir del modelo elegido." },
     { target: ".duck-race__ranking", eyebrow: "PATOS · POSICIONES", title: "Sigue a cada participante", description: "Usa el número y color para reconocer a cada pato. La lista señala qué patos están heridos, fuera o ya en meta.", tip: "Si un cocodrilo atrapa a un pato, el pato sale de la carrera." },
-    { target: ".duck-race__actions", eyebrow: "PATOS · CONTROLES", title: "Da la salida", description: "Pulsa Iniciar carrera y observa cómo el río cambia el orden del grupo.", tip: "El modo elegido indica si gana el primero o sale el último clasificado." },
+    { target: ".duck-race__actions", eyebrow: "PATOS · CONTROLES", title: "Da la salida", description: "Pulsa Iniciar carrera y observa cómo las corrientes, los choques y la estela cambian las posiciones.", tip: "Transmisión TV alterna planos durante la carrera." },
+  ],
+  karts: [
+    { target: ".kart-configuration", eyebrow: "KARTS · CIRCUITO", title: "Elige la pista y las vueltas", description: "Elige un trazado real de F1 o genera una variante a partir de él. En práctica puedes conducir contra rivales.", tip: "Puedes probar la conducción desde el inicio sin registrar un resultado." },
+    { target: ".kart-arena", eyebrow: "KARTS · PISTA", title: "Conduce y recoge objetos", description: "Flechas o WASD para conducir, Mayús para derrapar y Espacio para usar un objeto. También hay controles táctiles.", tip: "Pulsa Mayús en el aire para hacer una acrobacia y ganar turbo al aterrizar sobre el asfalto." },
+    { target: ".kart-ranking", eyebrow: "KARTS · META", title: "Mira el orden de llegada", description: "Sigue a un piloto o elige Transmisión TV para alternar cámaras mientras cambia la clasificación.", tip: "Acércate por detrás y alinea el kart para aprovechar el rebufo." },
   ],
 };

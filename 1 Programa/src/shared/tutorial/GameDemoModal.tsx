@@ -5,6 +5,7 @@ import {
   Bird,
   Check,
   CircleDot,
+  Flag,
   Gem,
   Layers3,
   Lightbulb,
@@ -17,17 +18,20 @@ import type { GameId } from "../../core/types";
 import { isGamePlayable, type PlayableGameId } from "../../core/gameAvailability";
 import { createDuckRiverPainter, DUCK_RIVER_HEIGHT, DUCK_RIVER_WIDTH } from "../../games/duck-race/duckRaceCanvas";
 import { prepareDuckRace } from "../../games/duck-race/duckRaceEngine";
+import { prepareKartRace, readKartReplay } from "../../games/karts/kartEngine";
+import { createKartCanvas } from "../../games/karts/kartScene";
 import { fortunaAudio } from "../audio/audioEngine";
 import { gameGuides } from "./tutorialContent";
 import { useTutorialDialog } from "./useTutorialDialog";
 
-const demoGames: PlayableGameId[] = ["roulette", "cards", "marbles", "ducks", "duck-race"];
+const demoGames: PlayableGameId[] = ["roulette", "cards", "marbles", "ducks", "duck-race", "karts"];
 const gameIcons = {
   roulette: CircleDot,
   cards: Layers3,
   marbles: Gem,
   ducks: Bird,
   "duck-race": Waves,
+  karts: Flag,
 };
 
 const demoPeople = ["Ana", "Bruno", "Camila", "Diego"];
@@ -104,6 +108,24 @@ function DuckRiverDemo({ step }: { step: number }) {
   return <div className="game-demo-scene demo-duck-race" aria-hidden="true"><canvas ref={canvasRef} width={DUCK_RIVER_WIDTH} height={DUCK_RIVER_HEIGHT} /></div>;
 }
 
+function KartDemo({ step }: { step: number }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [plan] = useState(() => prepareKartRace(demoPeople.map((name, index) => ({ id: `demo-kart-${index}`, name,
+    color: ["#f28b60", "#50b6ba", "#efbe62", "#ca9fdf"][index],
+  })), "direct", "kr2-monaco.r-2-demo"));
+  useEffect(() => {
+    if (!canvas.current) return;
+    const view = createKartCanvas(canvas.current, plan.track, plan.drivers.map(driver => driver.participant));
+    const poses = [] as Parameters<typeof readKartReplay>[2];
+    const time = plan.durationMs * Math.min(.95, step * .29);
+    const marks = readKartReplay(plan, time, poses);
+    view.resize(760, 340);
+    view.render(poses, marks, time, 0, "overview", true);
+    return () => view.dispose();
+  }, [plan, step]);
+  return <div className="game-demo-scene demo-duck-race" aria-hidden="true"><canvas ref={canvas} width={760} height={340} /></div>;
+}
+
 function DemoScene({ game, step }: { game: PlayableGameId; step: number }) {
   if (game === "roulette") {
     if (step === 0) return <ParticipantPractice />;
@@ -116,6 +138,7 @@ function DemoScene({ game, step }: { game: PlayableGameId; step: number }) {
     return <div className={`game-demo-scene demo-marbles demo-step-${step}`} aria-hidden="true"><div className="demo-track" /><i /><i /><i /><span className="demo-power">✦</span></div>;
   }
   if (game === "duck-race") return <DuckRiverDemo step={step} />;
+  if (game === "karts") return <KartDemo step={step} />;
   return <div className={`game-demo-scene demo-ducks demo-step-${step}`} aria-hidden="true"><div className="demo-trees"><i /><i /><i /><i /></div><div className="demo-grass" /><span className="demo-duck">◆</span><span className="demo-duck">◆</span><span className="demo-duck">◆</span></div>;
 }
 

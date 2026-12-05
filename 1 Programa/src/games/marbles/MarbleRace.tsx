@@ -1,17 +1,22 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Camera, ChevronLeft, ChevronRight, Crown, Flag, Gauge, Gem, Play, RefreshCw, Sparkles, WandSparkles } from "lucide-react";
+import { Camera, ChevronLeft, ChevronRight, Crown, Flag, Gauge, Gem, Play, RefreshCw, Sparkles, Tv, WandSparkles } from "lucide-react";
 import type { DrawMode, GameStanding, MarbleDifficulty, MarbleFinishRule, Participant } from "../../core/types";
 import { fortunaAudio } from "../../shared/audio/audioEngine";
+import { CircuitOptions } from "../../shared/racing/CircuitOptions";
+import { RaceLapIndicator, RaceLapSelect } from "../../shared/racing/RaceLaps";
+import { broadcastShot } from "../../shared/racing/raceView";
 import {
-  createMarbleSeed,
+  createMarbleCircuitSeed,
   difficultyLabels,
   getMarbleProgress,
   getTrackPosition,
   marbleTrackWidthMeters,
+  marbleRaceOptions,
   powerLabels,
   prepareMarbleRace,
   type MarblePower,
   type MarbleRacer,
+  type MarbleRaceSettings,
   type MarbleTrackEvent,
   type MarbleTrackEventType,
   type MarbleTrack,
@@ -38,6 +43,7 @@ const cameraStyleLabels: Record<MarbleFollowCameraStyle, string> = {
   onboard: "A BORDO",
   trackside: "LATERAL",
   aerial: "AÉREA",
+  broadcast: "TRANSMISIÓN TV",
 };
 
 type RankingItem = MarbleStanding;
@@ -788,12 +794,24 @@ const drawRace = (
 
   const paddingX = Math.max(54, width * 0.045);
   const paddingY = Math.max(38, height * 0.04);
-  const scalePoint = (point: { x: number; y: number }) => ({
-    x: paddingX + point.x * (width - paddingX * 2),
-    y: paddingY + point.y * (height - paddingY * 2),
-  });
+  const scale = Math.min((width - paddingX * 2) / 28, (height - paddingY * 2) / 21);
+  const scalePoint = (point: { x: number; y: number }) => race.track.closed
+    ? { x: width / 2 + (point.x - .5) * 28 * scale, y: height / 2 + (point.y - .5) * 21 * scale }
+    : { x: paddingX + point.x * (width - paddingX * 2), y: paddingY + point.y * (height - paddingY * 2) };
   const scaledPoints = race.track.points.map(scalePoint);
   const staticLayer = getStaticTrackLayer(fallbackCanvas, race, width, height, ratio, scalePoint, scaledPoints);
+  const televised = followCameraStyle === "broadcast" ? race.racers.find(racer => racer.id === followRacerId) : undefined;
+  if (televised) {
+    const raceTime = Math.max(0, elapsedMs - getMarbleStartDelayMs());
+    const shot = broadcastShot(raceTime, window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    const motion = getMarbleProgress(televised, raceTime, race.track);
+    const point = scalePoint(getTrackPosition(race.track.points, motion.progress));
+    const zoom = shot.zoom + .32;
+    const cameraX = Math.max(0, Math.min(width * (1 - 1 / zoom), point.x - width / (zoom * 2)));
+    const cameraY = Math.max(0, Math.min(height * (1 - 1 / zoom), point.y - height / (zoom * 2)));
+    context.scale(zoom, zoom);
+    context.translate(-cameraX, -cameraY);
+  }
   context.drawImage(staticLayer, 0, 0, width, height);
 
   race.track.zones.forEach((zone) => {
@@ -924,6 +942,8 @@ export function MarbleRace({
   finishRule,
   disabled,
   previousWinnerIds,
+  circuitSettings,
+  onCircuitSettingsChange,
   initialSeed,
   onCommit,
   onDifficultyChange,
@@ -937,6 +957,8 @@ export function MarbleRace({
   finishRule: MarbleFinishRule;
   disabled: boolean;
   previousWinnerIds: ReadonlySet<string>;
+  circuitSettings: MarbleRaceSettings;
+  onCircuitSettingsChange: (settings: MarbleRaceSettings) => void;
   initialSeed?: string;
   onCommit: (seed: string) => void;
   onDifficultyChange: (difficulty: MarbleDifficulty) => void;
@@ -944,8 +966,10 @@ export function MarbleRace({
   onTrackPrepared?: (track: MarbleTrack) => void;
   onFinish: (racer: MarbleRacer, label: string, standings?: readonly GameStanding[]) => void;
 }) {
-  const [seed, setSeed] = useState(() => initialSeed?.trim() || createMarbleSeed());
+  const [seed, setSeed] = useState(() => initialSeed?.trim() || createMarbleCircuitSeed(circuitSettings));
   const [resumedSeed] = useState(() => Boolean(initialSeed?.trim()));
+  const settings = useMemo(() => marbleRaceOptions(seed), [seed]);
+  useEffect(() => { if (resumedSeed && settings) onCircuitSettingsChange(settings); }, [onCircuitSettingsChange, resumedSeed, settings]);
   const [roundParticipants] = useState(() => participants);
   const [roundPreviousWinnerIds] = useState(() => new Set(previousWinnerIds));
   const [phase, setPhase] = useState<RacePhase>("ready");
@@ -1072,10 +1096,24 @@ export function MarbleRace({
     fortunaAudio.playClick();
   };
 
-  const regenerateTrack = () => {
+  const toggleBroadcast = () => {
+    const enabled = cameraStyleRef.current !== "broadcast";
+    cameraStyleRef.current = enabled ? "broadcast" : "chase";
+    setCameraStyle(cameraStyleRef.current);
+    if (enabled && !cameraDirectorRef.current) toggleCameraDirector();
+    else {
+      if (phase !== "racing") paint(elapsedRef.current, phase);
+      fortunaAudio.playClick();
+    }
+  };
+
+  const changeCircuit = (next: MarbleRaceSettings, generate = false) => {
     if (phase !== "ready" || resumedSeed) return;
     fortunaAudio.playClick();
-    setSeed(createMarbleSeed());
+    const nextSeed = createMarbleCircuitSeed(next, generate);
+    const parsed = marbleRaceOptions(nextSeed);
+    if (parsed) onCircuitSettingsChange(parsed);
+    setSeed(nextSeed);
     resetPreparedRace();
   };
 
@@ -1090,7 +1128,7 @@ export function MarbleRace({
     if (phase !== "ready" || resumedSeed || nextFinishRule === finishRule) return;
     fortunaAudio.playClick();
     onFinishRuleChange(nextFinishRule);
-    setSeed(createMarbleSeed());
+    setSeed(createMarbleCircuitSeed(settings ?? circuitSettings));
     resetPreparedRace();
   };
 
@@ -1166,12 +1204,12 @@ export function MarbleRace({
         const focusRacer = orderedRacers.find(({ racer }) => racer.id === cameraTargetRef.current) ?? trackedRacer;
         const activeGlobalEvent = activeMarbleWeather(race.track.events, raceClock);
         const occupiedZones = race.track.events.filter(event => event.startsAtMs === undefined
-          && orderedRacers.some(({ progress }) => progress >= event.startProgress && progress <= event.endProgress));
-        const focusWeather = marbleWeatherAtProgress(occupiedZones, focusRacer.progress);
+          && orderedRacers.some(({ lapProgress }) => lapProgress >= event.startProgress && lapProgress <= event.endProgress));
+        const focusWeather = marbleWeatherAtProgress(occupiedZones, focusRacer.lapProgress);
         const activeWeather = activeGlobalEvent ?? focusWeather ?? (!cameraTargetRef.current ? occupiedZones[0] : undefined);
         const upcomingWeather = race.track.events.find(event => event.startsAtMs !== undefined
           ? event.startsAtMs > raceClock && event.startsAtMs - raceClock <= MARBLE_WEATHER_WARNING_MS
-          : event.startProgress > focusRacer.progress && event.startProgress - focusRacer.progress < 0.026);
+          : event.startProgress > focusRacer.lapProgress && event.startProgress - focusRacer.lapProgress < 0.026);
         const visibleWeather = activeWeather ?? upcomingWeather;
         const notice = visibleWeather ? {
           type: visibleWeather.type,
@@ -1248,7 +1286,7 @@ export function MarbleRace({
         } satisfies RaceEvent), ...current].slice(0, 4));
         paint(elapsed, "finished");
         fortunaAudio.playMarbleFinish();
-        const resultLabel = `Canica #${race.selected.number} · llegó ${finishRule === "first" ? "primera" : "de última"}`;
+        const resultLabel = `Canica #${race.selected.number} · llegó ${finishRule === "first" ? "primera" : "de última"}${race.track.laps ? ` · ${race.track.laps} V` : ""}`;
         finishTimerRef.current = window.setTimeout(() => {
           if (mountedRef.current) onFinish(race.selected, resultLabel, createMarbleStandings(race, finishAt).map(item => ({
             participantId: item.racer.participant.id, position: item.position,
@@ -1267,13 +1305,16 @@ export function MarbleRace({
 
   const status = phase === "ready" ? "Pista lista" : phase === "racing" ? "Carrera en vivo" : "Resultado confirmado";
   const statusDetail = phase === "ready"
-    ? `${marbleYards[difficulty].title} · ${marbleLayoutLabels[race.track.layout].name}`
+    ? race.track.closed ? `${race.track.name}${settings?.variant ? " · Variante" : ""} · ${race.track.lengthMeters} m por vuelta`
+      : `${marbleYards[difficulty].title} · ${marbleLayoutLabels[race.track.layout].name}`
     : `${finishRule === "first" ? "La primera" : "La última"} canica en meta ${mode === "direct" ? "gana" : "queda eliminada"}`;
   const displayedRanking: RankingItem[] = ranking.length > 0
     ? ranking
     : compactRanking(race.racers.map((racer, index) => ({
         racer,
         progress: 0,
+        lapProgress: 0,
+        lap: 1,
         finished: false,
         powerActive: false,
         incomingPowerActive: false,
@@ -1289,6 +1330,9 @@ export function MarbleRace({
     ...race.track.sections.map((section) => section.bridgeLift),
   );
   const followedState = ranking.find((item) => item.racer.id === cameraTargetId);
+  const currentLap = (followedState ?? ranking[0])?.lap ?? 1;
+  const laps = race.track.laps ?? 1;
+  const raceSettings = settings ?? { course: "foundry", laps: 1 };
 
   return (
     <div
@@ -1306,6 +1350,8 @@ export function MarbleRace({
       data-power-zones={race.track.powerZones.length}
       data-track-events={race.track.events.length}
       data-map-scale={race.track.mapScale}
+      data-circuit={race.track.circuit}
+      data-race-laps={laps}
       data-finish-rule={finishRule}
       data-comeback-powers={race.racers.filter((racer) => racer.powerTargetId).length}
       data-recovery-racers={race.racers.filter((racer) => racer.recoveryAt < 1).length}
@@ -1322,9 +1368,21 @@ export function MarbleRace({
           <span>Riesgo {race.track.risk}/5</span>
           <span>{race.track.obstacles.length} obstáculos</span>
           <span>{race.track.events.length} eventos</span>
-          <span>{maximumTrackHeight.toFixed(1)} m de desnivel</span>
+          <span>{(maximumTrackHeight - (race.track.closed ? Math.min(...race.track.points.map(point => point.elevation ?? 0)) : 0)).toFixed(1)} m de desnivel</span>
           <span>{participants.length} canicas</span>
         </div>
+      </div>
+
+      <div className="marble-circuit-options">
+        <label>Circuito<select aria-label="Circuito de Canicas" value={raceSettings.course} disabled={phase !== "ready" || resumedSeed}
+          onChange={event => changeCircuit({ course: event.target.value as MarbleRaceSettings["course"], laps })}>
+          <CircuitOptions /><optgroup label="Fortuna Real"><option value="foundry">Circuito de la Fundición</option></optgroup>
+        </select></label>
+        <RaceLapSelect value={laps} disabled={phase !== "ready" || resumedSeed} onChange={value => changeCircuit({ ...raceSettings, laps: value })} />
+        <button type="button" className="text-button" disabled={phase !== "ready" || resumedSeed} onClick={() => changeCircuit(raceSettings, true)}><RefreshCw size={15} /> Generar variante</button>
+        {settings?.variant && <button type="button" className="text-button" disabled={phase !== "ready" || resumedSeed}
+          onClick={() => changeCircuit({ course: raceSettings.course, laps })}>Restaurar trazado</button>}
+        <RaceLapIndicator lap={currentLap} laps={laps} finished={phase === "finished"} />
       </div>
 
       <div className="marble-arena">
@@ -1360,7 +1418,9 @@ export function MarbleRace({
 
         <div className="marble-camera-control">
           <Camera size={16} aria-hidden="true" />
-          <span><strong>CÁMARA</strong><small>{followedState?.recovering ? "Canica en rescate" : cameraDirectorEnabled ? finishRule === "first" ? "Director estable: sigue al líder" : "Director estable: sigue la última" : cameraTargetId ? `${cameraStyleLabels[cameraStyle]} · seguimiento manual` : "Vista general fija"}</small></span>
+          <span><strong>CÁMARA</strong><small>{followedState?.recovering ? "Canica en rescate" : cameraStyle === "broadcast" && cameraTargetId
+            ? broadcastShot(Math.max(0, elapsedRef.current - getMarbleStartDelayMs()), window.matchMedia("(prefers-reduced-motion: reduce)").matches).label
+            : cameraDirectorEnabled ? finishRule === "first" ? "Director estable: sigue al líder" : "Director estable: sigue la última" : cameraTargetId ? `${cameraStyleLabels[cameraStyle]} · seguimiento manual` : "Vista general fija"}</small></span>
           <div className="marble-camera-control__switcher">
             <button type="button" onClick={() => stepCameraTarget(-1)} disabled={renderMode === "fallback"} aria-label="Seguir la canica anterior"><ChevronLeft size={15} /></button>
             <select
@@ -1402,8 +1462,10 @@ export function MarbleRace({
               disabled={renderMode === "fallback" || !cameraTargetId}
               aria-label={`Cambiar estilo de cámara. Estilo actual: ${cameraStyleLabels[cameraStyle]}`}
             >
-              <Camera size={13} /> {cameraStyleLabels[cameraStyle]}
+              <Camera size={13} /> {cameraStyle === "broadcast" ? "ESTILO" : cameraStyleLabels[cameraStyle]}
             </button>
+            <button type="button" className={`marble-camera-control__director ${cameraStyle === "broadcast" ? "is-active" : ""}`}
+              onClick={toggleBroadcast} aria-pressed={cameraStyle === "broadcast"} aria-label="Transmisión TV"><Tv size={13} /> TV</button>
           </div>
         </div>
 
@@ -1440,7 +1502,7 @@ export function MarbleRace({
                               ? `Tiene ${powerLabels[item.racer.power]}`
                               : "Sin poder"}
                     </small>
-                    <em>{isAtRisk ? "RIESGO" : item.finished ? "META" : phase === "ready" ? "LISTO" : `${Math.round(item.progress * 100)}%`}</em>
+                    <em>{isAtRisk ? "RIESGO" : item.finished ? "META" : phase === "ready" ? "LISTO" : laps > 1 ? `V. ${item.lap}` : `${Math.round(item.progress * 100)}%`}</em>
                   </span>
                 </Fragment>
               );
@@ -1523,9 +1585,6 @@ export function MarbleRace({
         </div>
         <button type="button" className="start-button marble-start-button" onClick={startRace} disabled={disabled || phase !== "ready"} aria-describedby="marble-race-help">
           {phase === "racing" ? <><span className="spinner-dot" /> Carrera en curso…</> : phase === "finished" ? <><Flag size={18} /> Carrera finalizada</> : <><Play size={19} fill="currentColor" /> Iniciar carrera</>}
-        </button>
-        <button type="button" className="text-button marble-regenerate" onClick={regenerateTrack} disabled={phase !== "ready" || resumedSeed}>
-          <RefreshCw size={15} /> Generar otro mapa
         </button>
       </div>
       <small id="marble-race-help" className="marble-generation-note"><Sparkles size={11} /> {commitError ?? (resumedSeed ? "Ronda recuperada: mapa y dificultad quedan bloqueados para conservar el compromiso." : "Mapa validado; puedes cambiar dificultad o generar otro antes de iniciar.")}</small>

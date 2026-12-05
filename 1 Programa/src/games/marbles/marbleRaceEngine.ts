@@ -1,4 +1,7 @@
 import type { DrawMode, MarbleDifficulty, MarbleFinishRule, Participant } from "../../core/types";
+import { CatmullRomCurve3, Vector3 } from "three";
+import { circuitCenterline, circuitOverpass, defaultCircuit, deformCircuit, f1Circuits, isCircuitId, overpassHeight, type CircuitId } from "../../shared/racing/f1Circuits.ts";
+import type { RaceLaps } from "../../shared/racing/raceView.ts";
 import { buildMarbleGuide, marbleLayoutIds, type MarbleLayout } from "./marbleTrackLayouts.ts";
 import { activeMarbleWeather, marbleWeatherAtProgress, marbleWeatherEnvelope, marbleWeatherTime, scheduleMarbleWeather } from "./marbleWeather.ts";
 
@@ -128,6 +131,9 @@ export interface MarbleTrack {
   trackWidth: number;
   mapScale: number;
   lengthRating: "Corta" | "Larga" | "Extrema";
+  circuit?: CircuitId;
+  closed?: boolean;
+  laps?: RaceLaps;
 }
 
 export interface MarbleRacer {
@@ -175,6 +181,8 @@ export interface TrackValidationResult {
 export interface MarbleMotionState {
   raw: number;
   progress: number;
+  raceProgress: number;
+  lap: number;
   velocity: number;
   lateralImpulse: number;
   verticalOffset: number;
@@ -274,8 +282,9 @@ export const marbleDifficultyConfig: Record<MarbleDifficulty, DifficultyConfig> 
 export const MARBLE_GEOMETRY_V3_PREFIX = "m3-";
 export const MARBLE_LOCAL_WEATHER_PREFIX = "m4-";
 export const MARBLE_COURSE_V5_PREFIX = "m5-";
+const marbleCircuitPrefix = "m6-";
 
-const usesSteeperCourse = (seed: string) => seed.startsWith(MARBLE_COURSE_V5_PREFIX);
+const usesSteeperCourse = (seed: string) => seed.startsWith(MARBLE_COURSE_V5_PREFIX) || seed.startsWith(marbleCircuitPrefix);
 const hasLocalWeather = (seed: string) => usesSteeperCourse(seed) || seed.startsWith(MARBLE_LOCAL_WEATHER_PREFIX);
 const hasRevisedGeometry = (seed: string) => hasLocalWeather(seed) || seed.startsWith(MARBLE_GEOMETRY_V3_PREFIX);
 const marbleGeometryV3 = {
@@ -443,6 +452,22 @@ export const createMarbleSeed = () => {
   return MARBLE_COURSE_V5_PREFIX + crypto.randomUUID();
 };
 
+export interface MarbleRaceSettings { course: CircuitId | "foundry"; laps: RaceLaps; variant?: string }
+export const defaultMarbleRaceSettings: MarbleRaceSettings = { course: defaultCircuit, laps: 1 };
+
+export const createMarbleCircuitSeed = ({ course, laps, variant }: MarbleRaceSettings, generate = false) => {
+  const token = createMarbleSeed().slice(MARBLE_COURSE_V5_PREFIX.length);
+  const route = generate ? token : variant;
+  return `${marbleCircuitPrefix}${course}.${route ? "p" : "r"}-${laps}-${route ? `${route}~` : ""}${token}`;
+};
+
+export const marbleRaceOptions = (seed: string): MarbleRaceSettings | undefined => {
+  const parsed = /^m6-([a-z0-9]+)\.([pr])-([1-4])-(.+)$/.exec(seed);
+  if (!parsed || !(parsed[1] === "foundry" || isCircuitId(parsed[1]))) return undefined;
+  return { course: parsed[1], laps: Number(parsed[3]) as RaceLaps,
+    ...(parsed[2] === "p" ? { variant: parsed[4].split("~", 1)[0] } : {}) };
+};
+
 interface ModuleGeometryDefinition {
   lengthScale: number;
   turnAmplitude: number;
@@ -602,6 +627,64 @@ interface SectionDraft {
 
 export const MARBLE_MIN_LEVEL_CLEARANCE_M = 0.3;
 export const MARBLE_DECK_THICKNESS_M = 0.64;
+
+function buildMarbleCircuit(base: MarbleTrack, settings: MarbleRaceSettings): MarbleTrack {
+  const circuit = settings.course === "foundry" ? undefined : settings.course;
+  const outline: [number, number][] = [[-70,-30],[-34,-43],[12,-35],[57,-42],[76,-14],[58,20],[23,25],
+    [2,14],[-18,18],[-39,41],[-65,36],[-86,3]];
+  const guide = circuit ? circuitCenterline(circuit, settings.variant) : new CatmullRomCurve3(
+    deformCircuit(outline, settings.variant).map(([x, z]) => new Vector3(x, 0, z)), true,
+  );
+  const bridge = circuit ? circuitOverpass(circuit, guide) : undefined;
+  const length = guide.getLength();
+  const worldScale = circuit ? clamp(length * .092, 270, 465) / length : 1;
+  const sampleCount = 580;
+  const path = guide.getSpacedPoints(sampleCount);
+  const minX = Math.min(...path.map(point => point.x)), maxX = Math.max(...path.map(point => point.x));
+  const minZ = Math.min(...path.map(point => point.z)), maxZ = Math.max(...path.map(point => point.z));
+  const mapScale = Math.max(base.mapScale, (maxX - minX) * worldScale / 23.8, (maxZ - minZ) * worldScale / 17.8);
+  const crest = marbleGeometryV5[base.difficulty].height;
+  const points: TrackPoint[] = path.map((point, index) => {
+    const progress = index / sampleCount;
+    const before = path[(index + sampleCount - 2) % sampleCount];
+    const after = path[(index + 2) % sampleCount];
+    const heading = Math.atan2(point.z - before.z, point.x - before.x);
+    const exitHeading = Math.atan2(after.z - point.z, after.x - point.x);
+    // A rising conveyor on the last sector connects the bottom of the lap to the start gantry.
+    const descent = progress < .78 ? progress / .78 : (1 - progress) / .22;
+    const elevation = 1.1 + crest * (1 - descent * descent * (3 - 2 * descent)) + overpassHeight(progress, bridge, 7.2);
+    return { x: .5 + (point.x - (minX + maxX) / 2) * worldScale / (28 * mapScale),
+      y: .5 + (point.z - (minZ + maxZ) / 2) * worldScale / (21 * mapScale), elevation,
+      bank: clamp(normalizeAngle(exitHeading - heading) * .28, -.24, .24) };
+  });
+  points[sampleCount] = { ...points[0] };
+  const distances = pointDistances(points), total = distances[sampleCount];
+  const remap = (progress: number) => {
+    const sample = clamp(progress, 0, 1) * sampleCount;
+    const lower = Math.floor(sample);
+    return (distances[lower] + ((distances[Math.min(sampleCount, lower + 1)] - distances[lower]) * (sample - lower))) / total;
+  };
+  let startPointIndex = 0;
+  const sections = base.sections.map((section, index) => {
+    const endPointIndex = index === base.sections.length - 1 ? sampleCount
+      : Math.min(sampleCount - base.sections.length + index + 1, Math.max(startPointIndex + 1, Math.round(section.endProgress * sampleCount)));
+    const start = points[startPointIndex], end = points[endPointIndex];
+    const length = distances[endPointIndex] - distances[startPointIndex];
+    const mapped = { ...section, startPointIndex, endPointIndex, length, startProgress: distances[startPointIndex] / total,
+      endProgress: distances[endPointIndex] / total, elevationDelta: (end.elevation ?? 0) - (start.elevation ?? 0),
+      bank: ((start.bank ?? 0) + (end.bank ?? 0)) / 2, bridgeLift: 0, connectorGap: 0 };
+    startPointIndex = endPointIndex;
+    return mapped;
+  });
+  const location = circuit ? f1Circuits[circuit].name : "Circuito de la Fundición";
+  return { ...base, name: location, ...(circuit ? { circuit } : {}), closed: true, laps: settings.laps, mapScale, points, sections,
+    lengthMeters: Math.round(length * worldScale), signature: `${base.signature}-${settings.course}-${settings.laps}`,
+    zones: base.zones.map(zone => ({ ...zone, startProgress: remap(zone.startProgress), endProgress: remap(zone.endProgress), centerProgress: remap(zone.centerProgress) })),
+    checkpoints: base.checkpoints.map(remap), obstacles: base.obstacles.map(obstacle => ({ ...obstacle, progress: remap(obstacle.progress) })),
+    powerZones: base.powerZones.map(zone => ({ ...zone, progress: remap(zone.progress) })),
+    events: base.events.map(event => ({ ...event, progress: remap(event.progress), startProgress: remap(event.startProgress), endProgress: remap(event.endProgress) })),
+  };
+}
 
 export const generateMarbleTrack = (
   seed: string,
@@ -808,7 +891,7 @@ export const generateMarbleTrack = (
   const checkpoints = zones.slice(0, -1).map((zone) => zone.endProgress);
   const signature = `${difficulty}-${hashSeed(`${seed}${geometry ? `-width-${trackWidth}` : ""}-${points.map((point) => `${point.x},${point.y},${point.elevation}`).join("|")}-${sections.map((section) => section.moduleId).join("|")}-${events.map((event) => `${event.type}:${event.progress}`).join("|")}`).toString(36)}`;
 
-  return {
+  const track: MarbleTrack = {
     seed,
     signature,
     name: TRACK_NAMES[Math.floor(random() * TRACK_NAMES.length)],
@@ -831,6 +914,8 @@ export const generateMarbleTrack = (
     mapScale: config.mapScale,
     lengthRating: config.lengthRating,
   };
+  const circuit = marbleRaceOptions(seed);
+  return circuit ? buildMarbleCircuit(track, circuit) : track;
 };
 
 const powerDurationModifier: Record<MarblePower, number> = {
@@ -967,6 +1052,7 @@ export const prepareMarbleRace = (
     target.incomingPowerSourceId = attacker.id;
     target.durationMs += powerDurationModifier[attacker.power];
   });
+  if (track.laps && track.laps > 1) racers.forEach(racer => { racer.durationMs *= track.laps ?? 1; });
   const selected = finishRule === "first"
     ? racers.reduce((best, racer) => racer.durationMs < best.durationMs ? racer : best)
     : racers.reduce((last, racer) => racer.durationMs > last.durationMs ? racer : last);
@@ -1139,7 +1225,10 @@ export const getMarbleMotion = (
   track: MarbleTrack,
   elapsedMs: number,
 ): MarbleMotionState => {
-  const raw = clamp(elapsedMs / racer.durationMs, 0, 1);
+  const laps = track.laps ?? 1;
+  const raceRaw = clamp(elapsedMs / racer.durationMs, 0, 1);
+  const runningLap = Math.min(laps - 1, Math.floor(raceRaw * laps));
+  const raw = raceRaw * laps - runningLap;
   const progress = powerAdjustedProgress(racer, track, raw);
   const weatherTime = marbleWeatherTime(track.events, raw, racer.durationMs);
   const unadjustedProgress = profileProgressAtTime(track, weatherTime * weatherTime * (2 - weatherTime));
@@ -1155,7 +1244,7 @@ export const getMarbleMotion = (
   const deltaRaw = 0.0015;
   const before = powerAdjustedProgress(racer, track, Math.max(0, raw - deltaRaw));
   const after = powerAdjustedProgress(racer, track, Math.min(1, raw + deltaRaw));
-  const elapsedWindowSeconds = Math.max(0.0001, (Math.min(1, raw + deltaRaw) - Math.max(0, raw - deltaRaw)) * racer.durationMs / 1000);
+  const elapsedWindowSeconds = Math.max(0.0001, (Math.min(1, raw + deltaRaw) - Math.max(0, raw - deltaRaw)) * (racer.durationMs / laps) / 1000);
   const velocity = (after - before) / elapsedWindowSeconds;
   const powerActive = racer.power !== null
     && unadjustedProgress >= racer.powerAt
@@ -1228,10 +1317,12 @@ export const getMarbleMotion = (
   return {
     raw,
     progress,
+    raceProgress: (runningLap + progress) / laps,
+    lap: runningLap + 1,
     velocity,
     lateralImpulse,
     verticalOffset,
-    spinAngle: progress * 116 + racer.number * 0.31,
+    spinAngle: (runningLap + progress) * 116 + racer.number * 0.31,
     section,
     powerActive,
     incomingPowerActive,
@@ -1243,7 +1334,7 @@ export const getMarbleMotion = (
     recoveryLift: recoveryArc * (0.42 + track.risk * 0.045),
     recoveryDirection: racer.recoveryDirection,
     radiusScale,
-    finished: raw >= 1,
+    finished: raceRaw >= 1,
   };
 };
 
@@ -1254,6 +1345,8 @@ export const getMarbleProgress = (racer: MarbleRacer, elapsedMs: number, track?:
   return {
     raw,
     progress: raw >= 1 ? 1 : raw * raw * (2 - raw),
+    raceProgress: raw >= 1 ? 1 : raw * raw * (2 - raw),
+    lap: 1,
     powerActive: racer.power !== null && raw >= racer.powerAt && raw <= racer.powerAt + 0.115,
     incomingPowerActive: false,
     activePower: racer.power !== null && raw >= racer.powerAt && raw <= racer.powerAt + 0.115 ? racer.power : null,

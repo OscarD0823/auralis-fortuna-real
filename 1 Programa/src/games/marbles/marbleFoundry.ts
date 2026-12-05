@@ -2,9 +2,9 @@ import * as THREE from "three";
 import type { MarbleTrack } from "./marbleRaceEngine";
 
 export const marbleYards = {
-  easy: { title: "Cantera de cobre", backdrop: 0x50483b, rock: 0x8c7e67, concrete: 0x9a9179, metal: 0x425756, trim: 0xb88356, plant: 0x6c7755 },
-  medium: { title: "Taller de fundición", backdrop: 0x39454a, rock: 0x65716b, concrete: 0x82867c, metal: 0x36575a, trim: 0xb3774e, plant: 0x627750 },
-  hard: { title: "Paso de basalto", backdrop: 0x333946, rock: 0x646a77, concrete: 0x7b7770, metal: 0x455267, trim: 0xbe895b, plant: 0x626a56 },
+  easy: { title: "Cantera de cobre", backdrop: 0xbeb4a5, rock: 0x8c7160, concrete: 0xa0927c, metal: 0x48585a, trim: 0xb88356, plant: 0x687556 },
+  medium: { title: "Taller de fundición", backdrop: 0x9daeb3, rock: 0x637167, concrete: 0x82877d, metal: 0x36575a, trim: 0xb3774e, plant: 0x617b57 },
+  hard: { title: "Paso de basalto", backdrop: 0x879da9, rock: 0x5e6771, concrete: 0x807b72, metal: 0x455267, trim: 0xbe895b, plant: 0x59694e },
 } as const;
 
 const grain = (index: number, salt: number) => THREE.MathUtils.euclideanModulo(Math.sin(index * 41.37 + salt * 28.93) * 8745.671, 1);
@@ -31,7 +31,7 @@ const createWorkshop = (yard: THREE.Group, x: number, y: number, z: number, turn
   const shell = material(colors.metal);
   const roof = material(0x45494b);
   const trim = material(colors.trim);
-  const glass = material(0xcdbf90, .5);
+  const glass = new THREE.MeshPhysicalMaterial({ color: 0x788f91, roughness: .26, metalness: .16, clearcoat: .46 });
   block(group, foundation, 0, .20, 0, 3.7, .4, 2.67);
   block(group, shell, 0, 1.29, 0, 3.35, 2.12, 2.32);
   for (const side of [-1, 1]) {
@@ -45,7 +45,12 @@ const createWorkshop = (yard: THREE.Group, x: number, y: number, z: number, turn
     block(group, glass, pane * .89, 1.69, 1.233, .58, .41, .046);
     block(group, roof, pane * .89, 1.69, 1.264, .06, .42, .04);
   }
-  for (let sheet = -4; sheet <= 4; sheet += 1) block(group, trim, sheet * .34, 1.4, -1.177, .044, 1.78, .06);
+  for (let sheet = -12; sheet <= 12; sheet += 1) {
+    block(group, sheet % 5 ? shell : trim, sheet * .13, 1.4, -1.177, .043, 1.78, .07);
+    block(group, roof, sheet * .145, 2.63, 0, .018, .035, 2.58);
+  }
+  block(group, roof, 0, .71, -1.21, 1.43, 1.38, .13);
+  for (let course = 1; course <= 9; course++) block(group, shell, 0, course * .147, -1.29, 1.31, .044, .038);
   add(group, new THREE.CylinderGeometry(.14, .21, 1.42, 8), trim, .92, 2.92, -.63);
   add(group, new THREE.CylinderGeometry(.29, .29, .13, 10), roof, .92, 3.68, -.63);
   return group;
@@ -68,7 +73,7 @@ const addReservoir = (yard: THREE.Group, x: number, y: number, z: number, theme:
   }
 };
 
-export function addMarbleFoundry(scene: THREE.Scene, track: MarbleTrack, positions: readonly THREE.Vector3[], grit: THREE.CanvasTexture) {
+export function addMarbleFoundry(scene: THREE.Scene, track: MarbleTrack, positions: readonly THREE.Vector3[], grit: THREE.Texture) {
   const palette = marbleYards[track.difficulty];
   const yard = new THREE.Group();
   yard.name = "Terraced foundry and service buildings";
@@ -84,15 +89,16 @@ export function addMarbleFoundry(scene: THREE.Scene, track: MarbleTrack, positio
   const elevation = (x: number, z: number, distance: number) => {
     const field = Math.sin(x * .26 + seed * .13) * Math.cos(z * .27) + Math.cos((x + z) * .57) * .26;
     const margin = THREE.MathUtils.smoothstep(distance, 1.8, 5.7);
-    const edge = THREE.MathUtils.smoothstep(Math.hypot(x / 23.3, z / 18.8), .81, 1.21);
+    const hills = THREE.MathUtils.smoothstep(distance, 7.5, 16) * (Math.sin(x * .11 - z * .12) + Math.cos(x * .17 + z * .08) * .6 + 1.6);
     const ridge = (track.difficulty === "hard" ? 1.85 : track.difficulty === "medium" ? 1.25 : .63) * margin;
-    return -.91 + Math.floor(field * 5) / 5 * ridge - edge * 2.1;
+    return -.91 + Math.floor(field * 5) / 5 * ridge + hills * 1.47;
   };
 
-  const foundation = new THREE.PlaneGeometry(56, 44, 90, 72).rotateX(-Math.PI / 2);
+  const foundation = new THREE.PlaneGeometry(102, 90, 106, 94).rotateX(-Math.PI / 2);
   const vertices = foundation.attributes.position;
   const concrete = new THREE.Color(palette.concrete);
   const earth = new THREE.Color(palette.rock);
+  const grass = new THREE.Color(palette.plant);
   const coloring = new THREE.Color();
   const colors: number[] = [];
   for (let index = 0; index < vertices.count; index += 1) {
@@ -101,29 +107,27 @@ export function addMarbleFoundry(scene: THREE.Scene, track: MarbleTrack, positio
     const distance = clearance(x, z);
     vertices.setY(index, elevation(x, z, distance));
     const edge = THREE.MathUtils.smoothstep(distance, .85, 4.55);
-    coloring.copy(concrete).lerp(earth, edge).multiplyScalar(.89 + grain(index, seed) * .19);
+    const vegetation = Math.max(0, Math.sin(x * .5 + seed) * Math.cos(z * .38)) * edge * .29;
+    coloring.copy(concrete).lerp(earth, edge).lerp(grass, vegetation).multiplyScalar(.83 + grain(index, seed) * .25);
     colors.push(coloring.r, coloring.g, coloring.b);
   }
   foundation.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   foundation.computeVertexNormals();
-  grit.repeat.set(18, 15);
+  grit.repeat.set(33, 28);
   const ground = add(yard, foundation, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .97, map: grit, bumpMap: grit, bumpScale: .13 }), 0, 0, 0);
   ground.userData.cameraTerrain = true;
-  const horizon = add(yard, new THREE.PlaneGeometry(130, 110), material(palette.backdrop), 0, -3.95, 0);
-  horizon.rotation.x = -Math.PI / 2;
-  horizon.userData.cameraTerrain = true;
-
-  const gravel = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), material(0xffffff), 178);
+  const gravel = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), material(0xffffff), 258);
   gravel.receiveShadow = true;
+  gravel.castShadow = true;
   const pose = new THREE.Object3D();
   const plant = new THREE.Color(palette.plant);
   let placed = 0;
-  for (let item = 0; item < 370 && placed < gravel.count; item += 1) {
-    const x = (grain(item, seed + 1) - .5) * 48;
-    const z = (grain(item, seed + 2) - .5) * 34;
+  for (let item = 0; item < 490 && placed < gravel.count; item += 1) {
+    const x = (grain(item, seed + 1) - .5) * 67;
+    const z = (grain(item, seed + 2) - .5) * 54;
     const distance = clearance(x, z);
-    if (distance < 2.3 || Math.hypot(x / 24, z / 18) > 1.04) continue;
-    const size = .13 + grain(item, seed + 4) ** 2 * .91;
+    if (distance < 2.3) continue;
+    const size = .13 + grain(item, seed + 4) ** 2 * (distance > 9 ? 1.65 : .67);
     pose.position.set(x, elevation(x, z, distance) + size * .19, z);
     pose.scale.set(size, size * (.24 + grain(item, seed + 6) * .5), size * .7);
     pose.rotation.set(.28, grain(item, seed + 5) * Math.PI, .12);

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createConiferTier, createSurfaceTexture, sceneryNoise } from "../../shared/rendering/outdoorMaterials";
 import type { DuckRacePlan } from "./duckRaceEngine";
 import type { DuckRiverCourse, RiverPoint } from "./duckRiverCourse";
 
@@ -57,26 +58,16 @@ export const riverSign = (message: string, plate = "#152f33", ink = "#fff0c8") =
   return sprite;
 };
 
-const groundTexture = () => {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 128;
-  const context = canvas.getContext("2d");
-  if (context) {
-    const pixels = context.createImageData(128, 128);
-    for (let index = 0; index < 128 * 128; index += 1) {
-      const value = 179 + riverNoise(index, 3) * 70 + Math.cos(index % 128 * .27) * 7;
-      const pixel = index * 4;
-      pixels.data[pixel] = value;
-      pixels.data[pixel + 1] = value;
-      pixels.data[pixel + 2] = value;
-      pixels.data[pixel + 3] = 255;
-    }
-    context.putImageData(pixels, 0, 0);
+const leafyCrown = () => {
+  const geometry = new THREE.IcosahedronGeometry(1, 3);
+  const attribute = geometry.attributes.position;
+  for (let index = 0; index < attribute.count; index++) {
+    const x = attribute.getX(index), y = attribute.getY(index), z = attribute.getZ(index);
+    const cluster = .97 + Math.sin(x * 8.4 + y * 3.6) * Math.cos(z * 6.2) * .16 + sceneryNoise(x, z, 5) * .12;
+    attribute.setXYZ(index, x * cluster, y * cluster, z * cluster);
   }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(24, 17);
-  return texture;
+  geometry.computeVertexNormals();
+  return geometry;
 };
 
 interface Plant {
@@ -104,7 +95,7 @@ const scatterMeshes = (scene: THREE.Scene, geometry: THREE.BufferGeometry, place
   scene.add(mesh);
 };
 
-const gate = (scene: THREE.Scene, point: RiverPoint, finish: boolean, labelScale: number) => {
+const gate = (scene: THREE.Scene, point: RiverPoint, finish: boolean, labelScale: number, combined = false) => {
   const frame = riverFrame(scene, point);
   const wooden = riverMaterial(0x71583f);
   const brass = riverMaterial(finish ? 0xe1bd73 : 0x74a4a0, .64);
@@ -127,7 +118,7 @@ const gate = (scene: THREE.Scene, point: RiverPoint, finish: boolean, labelScale
   } else {
     for (let index = -4; index <= 4; index += 1) riverMesh(frame, new THREE.SphereGeometry(.13, 8, 6), chalk, index * point.width * .205, .115, 0);
   }
-  const sign = riverSign(finish ? "META" : "SALIDA");
+  const sign = riverSign(combined ? "SALIDA / META" : finish ? "META" : "SALIDA");
   sign.scale.multiplyScalar(labelScale);
   sign.position.set(0, 4.45, 0);
   frame.add(sign);
@@ -200,15 +191,16 @@ const millHouse = (scene: THREE.Scene, point: RiverPoint, floor: number, stone: 
 export function addDuckLandscape(scene: THREE.Scene, course: DuckRiverCourse, race: DuckRacePlan) {
   const palette = riverPalettes[race.layout];
   const forks = race.forks;
+  const expanded = Boolean(forks || race.circuit);
   const canyon = race.layout === "narrows" || race.layout === "gorge";
-  const probeSamples = forks ? course.waterSamples : [
+  const probeSamples = expanded ? course.waterSamples : [
     ...course.samples.filter((_, index) => index % 3 === 0 || index === course.samples.length - 1),
     ...[-.04, -.03, -.02, -.01, 1.009, 1.019, 1.028].map(progress => course.at(progress)),
   ];
   const riverWidth = Math.max(...probeSamples.map(point => Math.abs(point.x) + point.width)) * 2;
   const riverDepth = Math.max(...probeSamples.map(point => Math.abs(point.z) + point.width)) * 2;
-  const width = forks ? riverWidth + 82 : 144;
-  const depth = race.distanceMeters ? Math.max(riverDepth + 112, riverWidth * .88 + 60) : forks ? riverDepth + 112 : 105;
+  const width = expanded ? riverWidth + 144 : 186;
+  const depth = race.distanceMeters ? Math.max(riverDepth + 142, riverWidth * .88 + 75) : expanded ? riverDepth + 142 : 133;
   const west = course.samples[0].x;
   const east = course.samples[course.samples.length - 1].x;
   const heightField = (x: number, z: number) => {
@@ -216,26 +208,27 @@ export function addDuckLandscape(scene: THREE.Scene, course: DuckRiverCourse, ra
     let best = Number.POSITIVE_INFINITY;
     for (const point of probeSamples) {
       const distanceSquared = (x - point.x) ** 2 + (z - point.z) ** 2;
-      const distance = forks ? Math.sqrt(distanceSquared) - point.width : distanceSquared;
+      const distance = expanded ? Math.sqrt(distanceSquared) - point.width : distanceSquared;
       if (distance >= best) continue;
       best = distance;
       nearest = point;
     }
-    const distanceFromWater = forks ? best : Math.sqrt(best) - nearest.width;
+    const distanceFromWater = expanded ? best : Math.sqrt(best) - nearest.width;
     const upland = THREE.MathUtils.smoothstep(distanceFromWater, -.4, 4.7);
     const ridges = Math.sin(x * .163 - z * .083) * Math.cos(z * .21) + Math.sin(z * .43 + x * .04) * .33;
-    const fieldBlend = forks ? THREE.MathUtils.smoothstep(distanceFromWater, 2, 17) : 0;
-    const groundProgress = THREE.MathUtils.clamp((x - west) / (east - west), 0, 1);
-    const groundLevel = fieldBlend > 0 ? THREE.MathUtils.lerp(nearest.y, course.at(groundProgress).y, fieldBlend) : nearest.y;
-    const hill = fieldBlend * (1 + Math.sin(x * .058 + .6) * Math.cos(z * .069)) * (canyon ? 2.0 : .95);
+    const fieldBlend = expanded ? THREE.MathUtils.smoothstep(distanceFromWater, 2, 17) : 0;
+    const groundProgress = THREE.MathUtils.clamp((x - west) / (east - west || 1), 0, 1);
+    const groundLevel = race.circuit ? nearest.ground ?? nearest.y
+      : fieldBlend > 0 ? THREE.MathUtils.lerp(nearest.y, course.at(groundProgress).y, fieldBlend) : nearest.y;
+    const hill = fieldBlend * (1 + Math.sin(x * .058 + .6) * Math.cos(z * .069)) * (canyon ? 2.8 : 1.45);
     const height = groundLevel - .55 + hill + upland * (canyon ? 2.2 + ridges * 1.75 : 1.09 + ridges * .84);
-    const rimDistance = forks ? Math.max(Math.abs(x) / (width / 2), Math.abs(z) / (depth / 2)) : Math.hypot(x / 65, z / 46);
+    const rimDistance = expanded ? Math.max(Math.abs(x) / (width / 2), Math.abs(z) / (depth / 2)) : Math.hypot(x / 65, z / 46);
     const rim = THREE.MathUtils.smoothstep(rimDistance + .027 * Math.sin(x * .16 + z * .13), .86, 1.14);
     return { height: THREE.MathUtils.lerp(height, -2.8, rim), shore: distanceFromWater, rim };
   };
 
-  const columns = forks ? Math.min(242, Math.ceil(width / 1.17)) : 142;
-  const rows = forks ? Math.min(158, Math.ceil(depth / 1.17)) : 101;
+  const columns = expanded ? Math.min(264, Math.ceil(width / 1.24)) : 158;
+  const rows = expanded ? Math.min(175, Math.ceil(depth / 1.24)) : 110;
   const terrain = new THREE.PlaneGeometry(width, depth, columns, rows).rotateX(-Math.PI / 2);
   const vertices = terrain.attributes.position;
   const color = new THREE.Color();
@@ -243,20 +236,24 @@ export function addDuckLandscape(scene: THREE.Scene, course: DuckRiverCourse, ra
   const soil = new THREE.Color(palette.earth);
   const field = new THREE.Color(palette.field);
   const rock = new THREE.Color(palette.rock);
+  const mossGreen = new THREE.Color(palette.leaves);
   const colors: number[] = [];
   for (let index = 0; index < vertices.count; index += 1) {
-    const { height, shore, rim } = heightField(vertices.getX(index), vertices.getZ(index));
+    const x = vertices.getX(index), z = vertices.getZ(index);
+    const { height, shore, rim } = heightField(x, z);
     vertices.setY(index, height);
+    const vegetation = THREE.MathUtils.smoothstep(shore, 1.2, 5.2);
+    const moisture = Math.max(0, Math.sin(x * .19 + z * .08) * Math.cos(z * .22) + Math.sin(x * .083 - z * .13) * .28);
     color.copy(damp).lerp(soil, THREE.MathUtils.smoothstep(shore, -.9, 1.6))
-      .lerp(field, THREE.MathUtils.smoothstep(shore, 1.4, 5.5)).lerp(rock, rim * .92)
-      .multiplyScalar(.88 + .24 * riverNoise(index, 8));
+      .lerp(field, vegetation).lerp(mossGreen, moisture * vegetation * .42).lerp(rock, rim * .92)
+      .multiplyScalar(.84 + .29 * riverNoise(index, 8));
     colors.push(color.r, color.g, color.b);
   }
   terrain.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   terrain.computeVertexNormals();
-  const texture = groundTexture();
-  if (forks) texture.repeat.set(width / 6, depth / 6);
-  riverMesh(scene, terrain, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .99, map: texture, bumpMap: texture, bumpScale: .16 }));
+  const texture = createSurfaceTexture("soil");
+  texture.repeat.set(width / 5.2, depth / 5.2);
+  riverMesh(scene, terrain, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .94, map: texture, bumpMap: texture, bumpScale: .23 }));
 
   const rocks: Plant[] = [];
   const bushes: Plant[] = [];
@@ -264,7 +261,7 @@ export function addDuckLandscape(scene: THREE.Scene, course: DuckRiverCourse, ra
   const pads: Plant[] = [];
   const reeds: Plant[] = [];
   const plantDensity = race.distanceMeters ? THREE.MathUtils.clamp(course.length / 220, .67, 1.50) : 1;
-  for (let index = 0; index < (forks ? 550 * plantDensity : 245); index += 1) {
+  for (let index = 0; index < (expanded ? 550 * plantDensity : 245); index += 1) {
     const progress = .022 + riverNoise(index, 11) * .944;
     const arm = course.armAt(progress, riverNoise(index, 45));
     const edge = course.at(progress, (index % 2 === 0 ? 1 : -1) * (1.01 + riverNoise(index, 12) * 1.18), arm);
@@ -282,7 +279,7 @@ export function addDuckLandscape(scene: THREE.Scene, course: DuckRiverCourse, ra
       rocks.push(placement);
     }
   }
-  for (let index = 0; index < (forks ? 170 * plantDensity : 64); index += 1) {
+  for (let index = 0; index < (expanded ? 170 * plantDensity : 64); index += 1) {
     const progress = .027 + riverNoise(index, 25) * .94;
     const arm = course.armAt(progress, riverNoise(index, 46));
     const bank = course.at(progress, (index % 2 ? -1 : 1) * (.9 + riverNoise(index, 26) * .075), arm);
@@ -292,18 +289,19 @@ export function addDuckLandscape(scene: THREE.Scene, course: DuckRiverCourse, ra
       for (let blade = 0; blade < 5; blade += 1) {
         const at = progress + blade * .0011;
         const reed = course.at(at, (index % 4 ? -1 : 1) * (1.01 + blade * .027), course.armAt(at, riverNoise(index, 46)));
-        if (forks && heightField(reed.x, reed.z).shore < .02) continue;
+        if (expanded && heightField(reed.x, reed.z).shore < .02) continue;
         const height = .42 + riverNoise(index, blade + 32) * .53;
         reeds.push({ x: reed.x, y: reed.y + height * .21, z: reed.z, size: height, turn: blade * 1.3,
           color: new THREE.Color(blade % 2 ? 0x849052 : 0x5f794d) });
       }
     }
   }
-  for (let index = 0; index < (forks ? 228 * plantDensity : 82); index += 1) {
-    const x = (riverNoise(index, 68) - .5) * (forks ? width * .89 : 113);
-    const z = (riverNoise(index, 69) - .5) * (forks ? depth * .80 : 67);
+  for (let index = 0; index < (expanded ? 350 * plantDensity : 122); index += 1) {
+    const x = (riverNoise(index, 68) - .5) * (expanded ? width * .89 : 113);
+    const z = (riverNoise(index, 69) - .5) * (expanded ? depth * .80 : 67);
     const terrainPoint = heightField(x, z);
-    if (terrainPoint.shore < 3.9 || terrainPoint.rim > .64) continue;
+    const grove = Math.cos(x * .071 + z * .126) * Math.sin(z * .119 - x * .078);
+    if (terrainPoint.shore < 3.9 || terrainPoint.rim > .64 || riverNoise(index, 55) > .64 + grove * .34) continue;
     const size = 1.5 + riverNoise(index, 70) * 3.65;
     const placement = { x, y: terrainPoint.height, z, size, turn: index * 1.87,
       color: new THREE.Color(palette.leaves).multiplyScalar(.78 + riverNoise(index, 71) * .49) };
@@ -322,19 +320,48 @@ export function addDuckLandscape(scene: THREE.Scene, course: DuckRiverCourse, ra
     }
   }
   scatterMeshes(scene, new THREE.DodecahedronGeometry(1, 0), rocks, [1, .49, .76], true);
-  scatterMeshes(scene, new THREE.IcosahedronGeometry(1, 1), bushes, [1.19, .66, .84]);
+  const crowns = leafyCrown();
+  const broadleaf = trees.filter((_, index) => index % (canyon ? 4 : 3) !== 0);
+  const pine = trees.filter((_, index) => index % (canyon ? 4 : 3) === 0);
+  scatterMeshes(scene, crowns, bushes, [1.19, .66, .84], true);
   scatterMeshes(scene, new THREE.CylinderGeometry(.07, .115, .8, 7), trees.map(tree => ({
     ...tree, y: tree.y + tree.size * .39, color: new THREE.Color(0x68563c),
   })), [1, 1, 1]);
-  for (const tier of [0, 1, 2]) scatterMeshes(scene, new THREE.ConeGeometry(1, 1.3, 7), trees.map(tree => ({
+  const pineTier = createConiferTier();
+  for (const tier of [0, 1, 2]) scatterMeshes(scene, pineTier, pine.map(tree => ({
     ...tree, y: tree.y + tree.size * (.71 + .239 * tier), color: tree.color.clone().multiplyScalar(.86 + tier * .18),
   })), [.37 - .08 * tier, .52 - .04 * tier, .34 - .07 * tier], true);
+  for (const lobe of [0, 1, 2]) scatterMeshes(scene, crowns, broadleaf.map(tree => ({
+    ...tree, x: tree.x + Math.cos(tree.turn + lobe * 2.1) * tree.size * .25,
+    z: tree.z + Math.sin(tree.turn + lobe * 2.1) * tree.size * .27,
+    y: tree.y + tree.size * (.91 + lobe * .12),
+    color: tree.color.clone().multiplyScalar(.82 + lobe * .15),
+  })), [.42 - lobe * .06, .47 - lobe * .06, .38], true);
   scatterMeshes(scene, new THREE.CylinderGeometry(1, 1, .055, 7), pads, [1.1, .5, .78]);
   scatterMeshes(scene, new THREE.ConeGeometry(.12, 1.25, 4).rotateZ(.27), reeds, [.58, 1, .6]);
 
   const gateLabelScale = race.distanceMeters ? Math.max(1, course.length / 220) : 1;
-  gate(scene, course.at(0), false, gateLabelScale);
-  gate(scene, course.at(1), true, gateLabelScale);
+  gate(scene, course.at(0), course.closed, gateLabelScale, course.closed);
+  if (!course.closed) gate(scene, course.at(1), true, gateLabelScale);
+  if (course.closed) {
+    const floatGeometry = new THREE.SphereGeometry(.35, 12, 8);
+    const stem = new THREE.CylinderGeometry(.05, .075, .76, 8);
+    const beacon = new THREE.MeshStandardMaterial({ color: 0xe1ac61, roughness: .49, emissive: 0xc48730, emissiveIntensity: .22 });
+    for (const [index, progress] of [.333, .666].entries()) {
+      const arm = course.armAt(progress, .5);
+      const checkpoint = course.at(progress, 0, arm);
+      const banks = riverFrame(scene, checkpoint);
+      for (const side of [-1, 1]) {
+        const lane = side * checkpoint.width * .84;
+        riverMesh(banks, floatGeometry, beacon, lane, .14, 0).scale.set(1, .64, 1);
+        riverMesh(banks, stem, beacon, lane, .60, 0);
+      }
+      const sign = riverSign(`SECTOR ${index + 2}`, "#1d413c");
+      sign.scale.multiplyScalar(.70);
+      sign.position.set(0, 2.18, 0);
+      banks.add(sign);
+    }
+  }
   const crossing = forks ? THREE.MathUtils.lerp(forks[0].end, forks[1].start, .48) : race.layout === "narrows" ? .593 : .704;
   boardwalk(scene, course, crossing);
   addLanding(scene, course, .101);

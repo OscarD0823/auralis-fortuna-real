@@ -68,8 +68,8 @@ estas prácticas no se guardan ni cambian tu sorteo real.
    Después pulsa “Agregar nombres”. Se omiten los nombres repetidos.
    Con diez nombres o más aparece un buscador para localizar y retirar rápidamente
    a una persona sin cambiar su número original.
-2. Selecciona Ruleta, Cartas, Canicas 3D, Patos Retro o Carrera de Patos.
-   Canicas, Patos Retro y Carrera de Patos están en beta. Pinball está desactivado.
+2. Selecciona Ruleta, Cartas, Canicas 3D, Patos Retro, Carrera de Patos o Carrera de Karts.
+   En Karts puedes practicar la conducción desde el menú y correr el sorteo con los participantes habilitados.
 3. Elige Ganador directo o Eliminación.
 4. Escribe el premio.
 5. Cuando los tres indicadores estén verdes, pulsa “Entrar a” tu juego.

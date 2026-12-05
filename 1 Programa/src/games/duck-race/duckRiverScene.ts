@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { createRaceRenderer } from "../../shared/rendering/createRaceRenderer";
+import { createWaterNormalTexture, outdoorReflection } from "../../shared/rendering/outdoorMaterials";
+import { broadcastShot, type RaceView } from "../../shared/racing/raceView";
 import {
   duckHazardProgress, duckSwimmerPosition, duckSwimmerStatus, getDuckRiverFeatures, isDuckWaterway, usesTerrainRiver,
   type DuckHazard, type DuckRacePlan,
@@ -33,13 +35,15 @@ const addWater = (scene: THREE.Scene, race: DuckRacePlan, course: DuckRiverCours
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(2.2, course.length / 8.8);
   texture.anisotropy = 4;
+  const normal = createWaterNormalTexture();
+  normal.repeat.set(2.8, course.length / 6.4);
 
   const waterFeatures = getDuckRiverFeatures(race).filter(isDuckWaterway);
   const positions: number[] = [];
   const colors: number[] = [];
   const uv: number[] = [];
   const indices: number[] = [];
-  const channels = race.forks ? course.channels : [{ start: -.04, end: 1.028, arm: undefined }];
+  const channels = race.forks || race.circuit ? course.channels : [{ start: -.04, end: 1.028, arm: undefined }];
   const meetingLanes = new Map(race.forks?.flatMap(fork => fork.arms.map(arm => [arm.id, { center: arm.center, width: 1 / fork.arms.length }])));
   const deep = new THREE.Color(palette.water);
   const shallows = new THREE.Color(palette.shallows);
@@ -48,7 +52,7 @@ const addWater = (scene: THREE.Scene, race: DuckRacePlan, course: DuckRiverCours
   const slackColor = new THREE.Color(0x335f6f);
   const color = new THREE.Color();
   for (const { start, end, arm } of channels) {
-    const rings = race.forks ? Math.max(20, Math.ceil((end - start) * 390)) : 290;
+    const rings = race.circuit ? 540 : race.forks ? Math.max(20, Math.ceil((end - start) * 390)) : 290;
     const lanes = arm ? 10 : 18;
     const offset = positions.length / 3;
     const currents = waterFeatures.filter(feature => feature.arm === arm);
@@ -87,9 +91,26 @@ const addWater = (scene: THREE.Scene, race: DuckRacePlan, course: DuckRiverCours
   geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  const mesh = riverMesh(scene, geometry, new THREE.MeshStandardMaterial({ vertexColors: true, map: texture, roughnessMap: texture,
-    roughness: .53, metalness: .04, side: THREE.DoubleSide }));
+  const mesh = riverMesh(scene, geometry, new THREE.MeshPhysicalMaterial({ vertexColors: true, map: texture,
+    roughnessMap: texture, normalMap: normal, normalScale: new THREE.Vector2(.58, .64),
+    roughness: .35, metalness: .07, clearcoat: .71, clearcoatRoughness: .24, envMapIntensity: .95, side: THREE.DoubleSide }));
   mesh.name = "Riverbed and currents";
+  const abutment: number[] = [];
+  for (let index = 1; index < course.waterSamples.length; index++) {
+    const a = course.waterSamples[index - 1], b = course.waterSamples[index];
+    if (a.ground === undefined || b.ground === undefined || Math.min(a.y - a.ground, b.y - b.ground) < .62) continue;
+    for (const side of [-1, 1]) {
+      const ax = a.x + a.nx * a.width * side, az = a.z + a.nz * a.width * side;
+      const bx = b.x + b.nx * b.width * side, bz = b.z + b.nz * b.width * side;
+      abutment.push(ax, a.y + .21, az, bx, b.y + .21, bz, ax, a.y - .63, az,
+        ax, a.y - .63, az, bx, b.y + .21, bz, bx, b.y - .63, bz);
+    }
+  }
+  if (abutment.length) {
+    const structure = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(abutment, 3));
+    structure.computeVertexNormals();
+    riverMesh(scene, structure, new THREE.MeshStandardMaterial({ color: 0x777a71, roughness: .76, side: THREE.DoubleSide }));
+  }
 
   const flecks = waterFeatures.flatMap((feature, featureIndex) => Array.from({ length: feature.kind === "rapid" ? 28 : 19 }, (_, index) => ({
     feature, lane: (index % 5 === 0 ? -feature.fastSide : feature.fastSide) * (.13 + riverNoise(index, 24 + featureIndex) * .78),
@@ -120,6 +141,7 @@ const addWater = (scene: THREE.Scene, race: DuckRacePlan, course: DuckRiverCours
 
   return (seconds: number) => {
     texture.offset.y = -seconds * .2;
+    normal.offset.set(Math.sin(seconds * .36) * .06, -seconds * .28);
     flecks.forEach(({ feature, lane, offset, length }, index) => {
       const speed = feature.kind === "rapid" ? 1.02 : lane * feature.fastSide > 0 ? .6 : .19;
       const local = THREE.MathUtils.euclideanModulo(offset + seconds * speed, 1);
@@ -221,22 +243,50 @@ const addThreat = (scene: THREE.Scene, course: DuckRiverCourse, hazard: DuckHaza
 };
 
 const duckParts = [
-  { position: [0, .29, -.16], size: [.42, .37, .73], color: 0xddd0ab },
-  { position: [0, .26, -.69], size: [.28, .17, .32], color: 0xb49c71 },
-  { position: [-.27, .39, -.20], size: [.18, .19, .48], color: 0xd6c9a8 },
-  { position: [.27, .39, -.20], size: [.18, .19, .48], color: 0xd6c9a8 },
-  { position: [0, .51, .1], size: [.265, .24, .33], color: 0xffffff, participant: true },
-  { position: [0, .70, .37], size: [.25, .262, .28], color: 0xece2c5 },
-  { position: [0, .61, .64], size: [.175, .08, .205], color: 0xc18b45 },
-  { position: [-.205, .758, .45], size: [.053, .047, .057], color: 0x283536 },
-  { position: [.205, .758, .45], size: [.053, .047, .057], color: 0x283536 },
+  { position: [0, .285, -.17], size: [.42, .34, .72], color: 0xb3a28a, feather: true },
+  { position: [0, .27, -.68], size: [.24, .15, .36], color: 0x786551, feather: true },
+  { position: [-.27, .39, -.22], size: [.17, .18, .49], color: 0x8e8374, feather: true },
+  { position: [.27, .39, -.22], size: [.17, .18, .49], color: 0x8e8374, feather: true },
+  { position: [-.38, .37, -.37], size: [.057, .077, .28], color: 0x53656d, feather: true },
+  { position: [.38, .37, -.37], size: [.057, .077, .28], color: 0x53656d, feather: true },
+  { position: [0, .51, .19], size: [.245, .285, .24], color: 0xcab792, feather: true },
+  { position: [0, .588, .24], size: [.244, .092, .245], color: 0xffffff, participant: true },
+  { position: [0, .746, .37], size: [.234, .222, .266], color: 0x585f44, feather: true },
+  { position: [0, .665, .644], size: [.157, .061, .206], color: 0xb8994e },
+  { position: [0, .627, .646], size: [.148, .023, .198], color: 0x79532f },
+  { position: [-.195, .785, .475], size: [.053, .047, .057], color: 0x292827 },
+  { position: [.195, .785, .475], size: [.053, .047, .057], color: 0x292827 },
+  { position: [-.224, .801, .494], size: [.017, .017, .015], color: 0xd4cbad },
+  { position: [.224, .801, .494], size: [.017, .017, .015], color: 0xd4cbad },
   { position: [0, .66, -.26], size: [.235, .052, .14], color: 0xe9f0dc, injured: true },
 ] as const;
 
+const featherTexture = () => {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 128;
+  const context = canvas.getContext("2d");
+  if (context) {
+    context.fillStyle = "#cecece";
+    context.fillRect(0, 0, 128, 128);
+    for (let row = -1; row < 12; row++) for (let column = -1; column <= 12; column++) {
+      const x = column * 12 + (row % 2) * 6;
+      const y = row * 11.65 + riverNoise(row * 12 + column, 60) * 3;
+      context.strokeStyle = column % 3 ? "#7575758c" : "#f7f7f7be";
+      context.lineWidth = .9;
+      context.beginPath(); context.moveTo(x - 5, y - 5);
+      context.quadraticCurveTo(x, y + 7, x + 5, y - 5); context.stroke();
+    }
+  }
+  return new THREE.CanvasTexture(canvas);
+};
+
 const addDuckField = (scene: THREE.Scene, course: DuckRiverCourse, race: DuckRacePlan) => {
-  const model = new THREE.SphereGeometry(1, 11, 8);
+  const model = new THREE.SphereGeometry(1, race.swimmers.length > 50 ? 10 : 16, race.swimmers.length > 50 ? 7 : 11);
+  const feathers = featherTexture();
   const instances = duckParts.map(part => {
-    const mesh = new THREE.InstancedMesh(model, riverMaterial(part.color, .75), race.swimmers.length);
+    const surface = riverMaterial(part.color, "feather" in part ? .81 : .53);
+    if ("feather" in part) { surface.bumpMap = feathers; surface.bumpScale = .035; }
+    const mesh = new THREE.InstancedMesh(model, surface, race.swimmers.length);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
     if ("participant" in part) race.swimmers.forEach((swimmer, index) => mesh.setColorAt(index, new THREE.Color(swimmer.participant.color)));
@@ -258,21 +308,23 @@ const addDuckField = (scene: THREE.Scene, course: DuckRiverCourse, race: DuckRac
   ring.renderOrder = 8;
   let tag: THREE.Sprite | undefined;
   let tagText = "";
-  const lanes = Math.min(18, Math.max(3, Math.ceil(Math.sqrt(race.swimmers.length * 1.15))));
-  const stagingDepth = Math.min(1.2, course.length * .028 / Math.ceil(race.swimmers.length / lanes));
-  const base = race.swimmers.length > 80 ? .72 : race.swimmers.length > 34 ? .94 : 1.32;
+  const base = (race.swimmers.length > 80 ? .72 : race.swimmers.length > 34 ? .94 : 1.32)
+    * (race.circuit ? THREE.MathUtils.clamp(course.length / 236, .55, 1) : 1);
+  const lanes = Math.min(18, race.swimmers.length, Math.max(6, Math.ceil(Math.sqrt(race.swimmers.length * 1.8))));
+  const rows = Math.ceil(race.swimmers.length / Math.max(1, lanes));
+  const stagingDepth = Math.min(base * 1.84, (course.length * (race.circuit ? .013 : .034) - .62) / Math.max(1, rows - 1));
 
   return (elapsed: number, highlightId: string, reducedMotion: boolean) => {
     let activeTag: { label: string; point: RiverPoint } | undefined;
     ring.visible = false;
     for (const [index, swimmer] of race.swimmers.entries()) {
-      const { progress, lane, speed, arm } = duckSwimmerPosition(swimmer, elapsed);
+      const { progress, lane, speed, arm, draft } = duckSwimmerPosition(swimmer, elapsed);
       const status = duckSwimmerStatus(swimmer, elapsed);
       const blend = THREE.MathUtils.smoothstep(elapsed, 0, 1040);
-      const stagingLane = ((index % lanes) / (lanes - 1) - .5) * 1.56;
       const row = Math.floor(index / lanes);
-      const park = status === "finished" ? .005 + .009 * Math.min(1, (elapsed - swimmer.endMs) / 850) : 0;
-      const point = course.at(THREE.MathUtils.lerp(-(.51 + row * stagingDepth) / course.length, progress + park, blend),
+      const stagingLane = ((index % lanes + (row % 2 === 0 ? .16 : .46)) / (lanes - .39) - .5) * 1.54;
+      const park = status === "finished" ? .004 + (race.circuit ? .006 : .009) * Math.min(1, (elapsed - swimmer.endMs) / 850) : 0;
+      const point = course.at(THREE.MathUtils.lerp(-(.62 + row * stagingDepth) / course.length, progress + park, blend),
         THREE.MathUtils.lerp(stagingLane, lane, blend), arm);
       const marked = swimmer.participant.id === highlightId;
       if (marked) {
@@ -283,7 +335,9 @@ const addDuckField = (scene: THREE.Scene, course: DuckRiverCourse, race: DuckRac
         ring.material.color.copy(participantColor.set(status === "out" ? 0xe1aa77 : 0xffd693));
       }
       const size = marked ? Math.max(base, 1.3) : base;
-      const bob = speed > 0 && !reducedMotion ? Math.sin(elapsed * .009 + index * 1.9) * .062 : 0;
+      const mistake = !reducedMotion && speed > 0 && swimmer.incidents.some(event => (event.kind === "badStroke" || event.kind === "missedLine")
+        && elapsed >= event.at && elapsed - event.at < 650);
+      const bob = speed > 0 && !reducedMotion ? Math.sin(elapsed * .009 + index * 1.9) * (mistake ? .12 : .062) : 0;
       world.position.set(point.x, point.y + .052 + bob, point.z);
       world.rotation.set(0, Math.atan2(point.tx, point.tz), reducedMotion ? 0 : bob * .68);
       world.scale.setScalar(size);
@@ -299,10 +353,10 @@ const addDuckField = (scene: THREE.Scene, course: DuckRiverCourse, race: DuckRac
         detail.updateMatrix();
         mesh.setMatrixAt(index, matrix.multiplyMatrices(world.matrix, detail.matrix));
       });
-      const trail = speed > 0 && status !== "out" ? .82 + speed * (status === "injured" ? 17 : 29) : 0;
+      const trail = speed > 0 && status !== "out" ? .82 + speed * (status === "injured" ? 17 : 29) + (draft ?? 0) * .48 + Number(mistake) * .62 : 0;
       for (const side of [-1, 1]) {
         const rowIndex = index * 4 + Number(side === 1) * 2;
-        const shift = .39 * side * size;
+        const shift = (mistake ? .61 : .39) * side * size;
         wake.setXYZ(rowIndex, point.x - point.tx * trail * .4 + point.nx * shift, point.y + .045, point.z - point.tz * trail * .4 + point.nz * shift);
         wake.setXYZ(rowIndex + 1, point.x - point.tx * trail + point.nx * shift, point.y + .045, point.z - point.tz * trail + point.nz * shift);
       }
@@ -332,16 +386,19 @@ export function createDuckRiverScene(canvas: HTMLCanvasElement, race: DuckRacePl
   const renderer = createRaceRenderer(canvas, race.swimmers.length <= 96);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.22;
+  renderer.toneMappingExposure = 1.11;
   const scene = new THREE.Scene();
   const palette = riverPalettes[race.layout];
-  const expanded = Boolean(race.forks);
+  const expanded = Boolean(race.forks || race.circuit);
   const worldScale = race.distanceMeters ? Math.max(1, course.length / 220) : 1;
   scene.background = new THREE.Color(palette.backdrop);
   scene.fog = new THREE.Fog(palette.backdrop, expanded ? 174 * worldScale : 123, expanded ? 330 * worldScale : 222);
   scene.add(new THREE.HemisphereLight(0xe2eddf, 0x756a53, 1.47));
   const sun = new THREE.DirectionalLight(0xffe6c9, 2.58);
   sun.position.set(-35, 73, 23).multiplyScalar(worldScale);
+  const reflection = outdoorReflection(renderer, sun.position);
+  scene.environment = reflection.texture;
+  scene.environmentIntensity = .56;
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.camera.left = expanded ? -126 * worldScale : -65;
@@ -362,6 +419,7 @@ export function createDuckRiverScene(canvas: HTMLCanvasElement, race: DuckRacePl
   const clashes = race.swimmers.flatMap(swimmer => swimmer.incidents.filter(incident => incident.kind === "caught" || incident.kind === "injured" || incident.kind === "turtle"));
 
   const camera = new THREE.OrthographicCamera(-64, 64, 42, -42, .1, expanded ? 390 * worldScale : 240);
+  const television = new THREE.PerspectiveCamera(50, 1, .12, camera.far);
   const view = expanded ? new THREE.Vector3(-12, 130, 91).multiplyScalar(worldScale) : new THREE.Vector3(-20, 74, 65);
   const target = new THREE.Vector3(0, 1.65 + course.drop * .27, 1.7);
   const focusOffset = view.clone();
@@ -385,6 +443,9 @@ export function createDuckRiverScene(canvas: HTMLCanvasElement, race: DuckRacePl
   const focusPosition = new THREE.Vector3();
   let wasClose = false;
   let lastElapsed = 0;
+  let lastCut = -1;
+  let lastFocus = "";
+  let previousView: RaceView = "overview";
 
   return {
     resize(width: number, height: number) {
@@ -395,10 +456,12 @@ export function createDuckRiverScene(canvas: HTMLCanvasElement, race: DuckRacePl
       camera.top = halfHeight;
       camera.bottom = -halfHeight;
       camera.updateProjectionMatrix();
+      television.aspect = aspect;
+      television.updateProjectionMatrix();
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, race.swimmers.length > 72 ? 1.3 : 1.65));
       renderer.setSize(width, height, false);
     },
-    render(elapsed: number, highlightId: string, reducedMotion: boolean, close = false) {
+    render(elapsed: number, highlightId: string, reducedMotion: boolean, view: RaceView = "overview") {
       const time = reducedMotion ? 0 : elapsed / 1000;
       water(time);
       terrain.wheel.rotation.z = -time * .76;
@@ -413,6 +476,7 @@ export function createDuckRiverScene(canvas: HTMLCanvasElement, race: DuckRacePl
         if (jaw) jaw.rotation.x = -intensity * .58;
       }
       const focus = field(elapsed, highlightId, reducedMotion);
+      const close = view === "follow";
       if (close && focus) {
         focusPosition.set(focus.x, focus.y + .75, focus.z).add(focusOffset);
         const blend = wasClose && !reducedMotion ? 1 - Math.exp(-Math.max(0, elapsed - lastElapsed) / 145) : 1;
@@ -420,14 +484,30 @@ export function createDuckRiverScene(canvas: HTMLCanvasElement, race: DuckRacePl
       } else {
         camera.position.copy(overviewPosition);
       }
-      const zoom = close && focus ? 2.05 * worldScale : 1;
+      const zoom = close && focus ? 3.12 * worldScale : 1;
       if (camera.zoom !== zoom) {
         camera.zoom = zoom;
         camera.updateProjectionMatrix();
       }
       wasClose = Boolean(close && focus);
       lastElapsed = elapsed;
-      renderer.render(scene, camera);
+      let activeCamera: THREE.Camera = camera;
+      if (view === "broadcast" && focus) {
+        const shot = broadcastShot(elapsed, reducedMotion);
+        if (shot.cut !== lastCut || previousView !== view || lastFocus !== highlightId || elapsed < 100) {
+          const reach = THREE.MathUtils.clamp(course.length * .080, 12, 29);
+          television.position.set(focus.x + reach * (focus.tx * shot.span + focus.nx * shot.side), focus.y + reach * shot.height,
+            focus.z + reach * (focus.tz * shot.span + focus.nz * shot.side));
+          television.fov = 56 / Math.sqrt(shot.zoom);
+          television.updateProjectionMatrix();
+          lastCut = shot.cut;
+        }
+        television.lookAt(focus.x + focus.tx * 1.7, focus.y + .42, focus.z + focus.tz * 1.7);
+        activeCamera = television;
+      }
+      previousView = view;
+      lastFocus = highlightId;
+      renderer.render(scene, activeCamera);
     },
     dispose() {
       const geometries = new Set<THREE.BufferGeometry>();
@@ -441,11 +521,13 @@ export function createDuckRiverScene(canvas: HTMLCanvasElement, race: DuckRacePl
           materials.add(material);
           if ("map" in material && material.map instanceof THREE.Texture) textures.add(material.map);
           if ("bumpMap" in material && material.bumpMap instanceof THREE.Texture) textures.add(material.bumpMap);
+          if ("normalMap" in material && material.normalMap instanceof THREE.Texture) textures.add(material.normalMap);
         }
       });
       geometries.forEach(geometry => geometry.dispose());
       materials.forEach(material => material.dispose());
       textures.forEach(texture => texture.dispose());
+      reflection.dispose();
       sun.shadow.dispose();
       renderer.dispose();
     },

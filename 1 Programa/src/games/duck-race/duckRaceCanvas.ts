@@ -4,6 +4,7 @@ import {
 } from "./duckRaceEngine";
 import { createDuckRiverCourse, type DuckRiverCourse } from "./duckRiverCourse";
 import { riverPalettes } from "./duckRiverScenery";
+import { broadcastShot, type RaceView } from "../../shared/racing/raceView";
 
 export const DUCK_RIVER_WIDTH = 1120;
 export const DUCK_RIVER_HEIGHT = 560;
@@ -69,10 +70,10 @@ const channel = (race: DuckRacePlan, start: number, end: number, low: number, hi
 };
 
 const network = (race: DuckRacePlan, low: number, high: number) => {
-  if (!race.forks) return channel(race, -.14, 1.14, low, high, 112);
+  if (!race.forks && !race.circuit) return channel(race, -.14, 1.14, low, high, 112);
   const path = new Path2D();
   for (const { start, end, arm } of projectedCourse(race).course.channels) {
-    path.addPath(channel(race, start, end, low, high, Math.ceil((end - start) * 156), arm));
+    path.addPath(channel(race, start, end, low, high, Math.ceil((end - start) * (race.circuit ? 460 : 156)), arm));
   }
   return path;
 };
@@ -146,9 +147,9 @@ const drawBuoy = (context: CanvasRenderingContext2D, race: DuckRacePlan, progres
   context.restore();
 };
 
-const drawRaceSign = (context: CanvasRenderingContext2D, race: DuckRacePlan, progress: 0 | 1, scale: number) => {
+const drawRaceSign = (context: CanvasRenderingContext2D, race: DuckRacePlan, progress: 0 | 1, scale: number, closed = false) => {
   const sign = riverPoint(race, progress, -1.21);
-  const width = 62 * scale;
+  const width = (closed ? 91 : 62) * scale;
   const x = Math.max(width / 2 + 8, Math.min(DUCK_RIVER_WIDTH - width / 2 - 8, sign.x));
   const y = Math.max(12 * scale, Math.min(DUCK_RIVER_HEIGHT - 12 * scale, sign.y));
   context.fillStyle = "#233d34";
@@ -159,7 +160,7 @@ const drawRaceSign = (context: CanvasRenderingContext2D, race: DuckRacePlan, pro
   context.font = `700 ${11 * scale}px Montserrat, system-ui, sans-serif`;
   context.textAlign = "center";
   context.textBaseline = "middle";
-  context.fillText(progress === 1 ? "META" : "SALIDA", x, y);
+  context.fillText(closed ? "SALIDA / META" : progress === 1 ? "META" : "SALIDA", x, y);
 };
 
 const drawCurrent = (context: CanvasRenderingContext2D, race: DuckRacePlan, feature: DuckCurrent) => {
@@ -240,7 +241,7 @@ const drawStillRiver = (context: CanvasRenderingContext2D, race: DuckRacePlan, w
   context.clip(waterPath);
   for (const feature of getDuckRiverFeatures(race)) if (isDuckWaterway(feature)) drawCurrent(context, race, feature);
   context.restore();
-  const course = race.forks ? projectedCourse(race).course : undefined;
+  const course = race.forks || race.circuit ? projectedCourse(race).course : undefined;
   for (let index = 0; index < (course ? 245 : 137); index += 1) {
     const progress = noise(index, 11) * 1.24 - 0.12;
     const side = index % 2 ? -1 : 1;
@@ -444,7 +445,7 @@ const drawDuck = (
 
 export function createDuckRiverPainter(race: DuckRacePlan) {
   const waterPath = network(race, -1, 1);
-  const course = race.forks ? projectedCourse(race).course : undefined;
+  const course = race.forks || race.circuit ? projectedCourse(race).course : undefined;
   const background = document.createElement("canvas");
   background.width = DUCK_RIVER_WIDTH;
   background.height = DUCK_RIVER_HEIGHT;
@@ -457,20 +458,21 @@ export function createDuckRiverPainter(race: DuckRacePlan) {
   const currents = features.filter(isDuckWaterway);
   const hazards = features.filter((feature): feature is DuckHazard => !isDuckWaterway(feature));
   const columns = Math.min(race.swimmers.length, Math.max(6, Math.ceil(Math.sqrt(race.swimmers.length))));
-  const rowSpacing = Math.min(0.025, (race.distanceMeters ? .028 : .072) / Math.ceil(race.swimmers.length / columns));
+  const rowSpacing = Math.min(0.025, (race.circuit ? .012 : race.distanceMeters ? .028 : .072) / Math.ceil(race.swimmers.length / columns));
   const swimmers = race.swimmers.map((swimmer, index) => ({ swimmer, staging: {
     progress: (race.distanceMeters ? -.006 : -.014) - Math.floor(index / columns) * rowSpacing,
     lane: (index % columns / (columns - 1) - 0.5) * 1.28,
   } }));
 
-  const viewScale = 2.05;
   let focusX = DUCK_RIVER_WIDTH / 2;
   let focusY = DUCK_RIVER_HEIGHT / 2;
   let wasClose = false;
   let lastElapsed = 0;
-  return (frame: CanvasRenderingContext2D, elapsed: number, reducedMotion: boolean, highlight?: string, signScale = 1, close = false) => {
+  return (frame: CanvasRenderingContext2D, elapsed: number, reducedMotion: boolean, highlight?: string, signScale = 1, view: RaceView = "overview") => {
     frame.save();
-    const focused = close ? swimmers.find(entry => entry.swimmer.participant.id === highlight) : undefined;
+    const shot = view === "broadcast" ? broadcastShot(elapsed, reducedMotion) : undefined;
+    const viewScale = shot ? 1.4 * shot.zoom : 2.05;
+    const focused = view !== "overview" ? swimmers.find(entry => entry.swimmer.participant.id === highlight) : undefined;
     if (focused) {
       const { progress, lane, arm } = duckSwimmerPosition(focused.swimmer, elapsed);
       const point = riverPoint(race, progress, lane, arm);
@@ -536,8 +538,8 @@ export function createDuckRiverPainter(race: DuckRacePlan) {
         drawDuck(frame, race, swimmer, elapsed, staging, Math.max(scale, 0.79), labelScale, true, reducedMotion);
       }
     }
-    drawRaceSign(frame, race, 0, signScale);
-    drawRaceSign(frame, race, 1, signScale);
+    drawRaceSign(frame, race, 0, signScale, course?.closed);
+    if (!course?.closed) drawRaceSign(frame, race, 1, signScale);
     for (const incident of reducedMotion ? [] : nearby) {
       const life = (elapsed - incident.at) / 790;
       if (life < 0 || life >= 1) continue;

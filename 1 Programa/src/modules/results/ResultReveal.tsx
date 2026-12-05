@@ -1,4 +1,4 @@
-import { Binary, Bird, Copy, Crown, Gamepad2, Gem, Layers3, RotateCcw, ShieldCheck, Target, Trophy, Volume2, VolumeX, X } from "lucide-react";
+import { Binary, Bird, Copy, Crown, Flag, Gamepad2, Gem, Layers3, RotateCcw, ShieldCheck, Target, Trophy, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { RoundResult } from "../../core/types";
 
@@ -21,6 +21,7 @@ export function ResultReveal({
   const isPinballGame = result.game === "pinball";
   const isDuckGame = result.game === "ducks";
   const isDuckRace = result.game === "duck-race";
+  const isKartRace = result.game === "karts";
   const parityLabel = result.parity === "even" ? "PAR" : "IMPAR";
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const primaryActionRef = useRef<HTMLButtonElement | null>(null);
@@ -115,7 +116,7 @@ export function ResultReveal({
           </div>
         ) : (
           <div className="reveal-icon">
-            {isQualifiedRound || isParitySelection ? <Binary size={50} /> : isCardGame ? <Layers3 size={48} /> : isPinballGame ? <Gamepad2 size={48} /> : isMarbleGame ? <Gem size={48} /> : isDuckGame || isDuckRace ? <Bird size={48} /> : <Target size={48} />}
+            {isQualifiedRound || isParitySelection ? <Binary size={50} /> : isCardGame ? <Layers3 size={48} /> : isPinballGame ? <Gamepad2 size={48} /> : isMarbleGame ? <Gem size={48} /> : isDuckGame || isDuckRace ? <Bird size={48} /> : isKartRace ? <Flag size={48} /> : <Target size={48} />}
           </div>
         )}
 
@@ -160,7 +161,7 @@ export function ResultReveal({
                   ? `ÚLTIMO PATO EN PIE · ${result.selectionLabel?.toUpperCase() || "SUPERVIVIENTE"}`
                   : result.selectedParticipantName
                   ? `GANADOR TRAS SALIR ${result.selectedParticipantName.toUpperCase()}`
-                  : (isMarbleGame || isPinballGame || isDuckRace) && result.selectionLabel
+                  : (isMarbleGame || isPinballGame || isDuckRace || isKartRace) && result.selectionLabel
                     ? `${result.selectionLabel.toUpperCase()} · TENEMOS GANADOR`
                     : "TENEMOS GANADOR"
                 : isCardGame
@@ -169,8 +170,8 @@ export function ResultReveal({
                     ? `${(result.selectionLabel || `PELOTA ${result.landedNumber}`).toUpperCase()} · PINBALL FINALIZADO`
                   : isMarbleGame
                     ? `${(result.selectionLabel || `CANICA ${result.landedNumber}`).toUpperCase()} · CARRERA FINALIZADA`
-                    : isDuckRace
-                      ? (result.selectionLabel || `Pato ${result.landedNumber}`).toUpperCase()
+                    : isDuckRace || isKartRace
+                      ? (result.selectionLabel || `${isKartRace ? "Kart" : "Pato"} ${result.landedNumber}`).toUpperCase()
                   : `NÚMERO ${result.landedNumber} · SALE DE LA RULETA`}
             </span>
             <h2 id={titleId}>{result.participantName}</h2>
@@ -187,8 +188,8 @@ export function ResultReveal({
                     ? "Su pelota activó el resultado sellado y el nombre queda eliminado. La próxima ronda tendrá un compromiso completamente nuevo."
                   : isMarbleGame
                     ? "Su canica cruzó de última y el nombre queda marcado como eliminado. La próxima ronda tendrá una pista nueva."
-                    : isDuckRace
-                      ? "Su pato quedó en la última posición de la clasificación. Su nombre queda eliminado para la siguiente ronda."
+                    : isDuckRace || isKartRace
+                      ? `Su ${isKartRace ? "kart" : "pato"} quedó en la última posición de la clasificación. Su nombre queda eliminado para la siguiente ronda.`
                   : "Su casilla desaparece de la ruleta y el nombre queda marcado como eliminado."}
             </p>
           </>

@@ -1,5 +1,5 @@
 export type DrawMode = "direct" | "elimination";
-export type GameId = "roulette" | "cards" | "pinball" | "marbles" | "ducks" | "duck-race";
+export type GameId = "roulette" | "cards" | "pinball" | "marbles" | "ducks" | "duck-race" | "karts";
 export type PinballControlMode = "automatic" | "manual";
 export type MarbleDifficulty = "easy" | "medium" | "hard";
 export type MarbleFinishRule = "first" | "last";

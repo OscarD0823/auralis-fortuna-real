@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   CircleDot,
   Crown,
+  Flag,
   Gamepad2,
   Gem,
   Gift,
@@ -37,6 +38,7 @@ const gameLabels: Record<GameId, string> = {
   marbles: "Canicas",
   ducks: "Patos",
   "duck-race": "Carrera de Patos",
+  karts: "Carrera de Karts",
 };
 
 const formatAwardDate = (value: string, includeTime = false) => {
@@ -58,7 +60,7 @@ const AwardGameIcon = ({ game, size = 12 }: { game: GameId; size?: number }) => 
       ? <Gem size={size} />
       : game === "ducks" || game === "duck-race"
         ? <Bird size={size} />
-      : <CircleDot size={size} />;
+      : game === "karts" ? <Flag size={size} /> : <CircleDot size={size} />;
 
 export function WinnerHistory({ compact = false }: { compact?: boolean }) {
   const records = useDrawStore((state) => state.winnerRecords);

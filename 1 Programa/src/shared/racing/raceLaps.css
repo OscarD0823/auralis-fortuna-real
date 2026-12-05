@@ -1,0 +1,16 @@
+.race-lap-select { display: grid; gap: 5px; font-size: .78rem; color: inherit; }
+.race-lap-select select, .marble-circuit-options select {
+  min-height: 38px; min-width: 0; max-width: 100%; width: 100%; border: 1px solid #6290927d; border-radius: 7px;
+  background: #11292de8; color: #f4f0de; padding: 5px 9px; font: inherit; font-size: .85rem;
+}
+.race-lap-indicator { display: inline-flex; align-items: center; gap: 6px; color: #fff0c7; white-space: nowrap; font-size: .79rem; }
+.race-lap-indicator__marks { display: flex; gap: 3px; }
+.race-lap-indicator__marks i { width: 9px; height: 5px; border-radius: 1px; background: #e9dfbb39; transform: skewX(-13deg); }
+.race-lap-indicator__marks i[data-state="current"] { background: #f6c477; }
+.race-lap-indicator__marks i[data-state="done"] { background: #6bc9b3; }
+.marble-circuit-options {
+  display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px 12px; padding: 7px 10px 10px;
+  color: #c7dce0; background: linear-gradient(105deg, #12333c, #101e27); border-bottom: 1px solid #4c99a45b;
+}
+.marble-circuit-options > label:first-child { display: grid; gap: 5px; flex: 1 1 180px; min-width: 140px; font-size: .78rem; }
+.marble-circuit-options button { min-height: 38px; }

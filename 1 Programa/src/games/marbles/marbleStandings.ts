@@ -7,7 +7,9 @@ export const createMarbleStandings = (race: PreparedMarbleRace, elapsedMs: numbe
     const state = getMarbleProgress(racer, raceTime, race.track);
     return {
       racer,
-      progress: state.progress,
+      progress: state.raceProgress,
+      lapProgress: state.progress,
+      lap: state.lap,
       finished: state.finished,
       powerActive: state.powerActive,
       incomingPowerActive: state.incomingPowerActive,

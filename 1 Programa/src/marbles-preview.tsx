@@ -8,7 +8,7 @@ import { MarbleRace } from "./games/marbles/MarbleRace";
 import { DuckHunt } from "./games/ducks/DuckHunt";
 import { UpdateDialog } from "./shared/components/AppUpdater";
 import { updateHeadings, type UpdateStatus } from "./shared/update/updatePresentation";
-import { prepareMarbleRace } from "./games/marbles/marbleRaceEngine";
+import { defaultMarbleRaceSettings, prepareMarbleRace } from "./games/marbles/marbleRaceEngine";
 import { marbleLayoutLabels } from "./games/marbles/marbleTrackLayouts";
 import { disposeMarbleRace3D, drawMarbleRace3D, type MarbleFollowCameraStyle } from "./games/marbles/marbleRace3d";
 
@@ -78,6 +78,7 @@ function MarblePreview() {
   const game = query.get("game") ?? "marbles";
   const [difficulty, setDifficulty] = useState<MarbleDifficulty>(initialDifficulty);
   const [finishRule, setFinishRule] = useState<MarbleFinishRule>("first");
+  const [circuitSettings, setCircuitSettings] = useState(defaultMarbleRaceSettings);
   const participants = useMemo<Participant[]>(() => Array.from({ length: initialCount }, (_, index) => ({
     id: `preview-${index + 1}`,
     name: `Jugador ${index + 1}`,
@@ -95,6 +96,8 @@ function MarblePreview() {
         mode="direct"
         difficulty={difficulty}
         finishRule={finishRule}
+        circuitSettings={circuitSettings}
+        onCircuitSettingsChange={setCircuitSettings}
         disabled={false}
         previousWinnerIds={new Set()}
         initialSeed={requestedSeed}

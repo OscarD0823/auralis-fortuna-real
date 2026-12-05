@@ -55,7 +55,7 @@ const normalizeDrawMode = (mode: unknown): DrawMode =>
   mode === "direct" ? "direct" : "elimination";
 
 const normalizeGame = (game: unknown): GameId =>
-  game === "cards" || game === "pinball" || game === "marbles" || game === "ducks" || game === "duck-race"
+  game === "cards" || game === "pinball" || game === "marbles" || game === "ducks" || game === "duck-race" || game === "karts"
     ? game
     : "roulette";
 
