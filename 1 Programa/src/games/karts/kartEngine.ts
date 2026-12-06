@@ -1,6 +1,6 @@
 import type { DrawMode, GameStanding, Participant } from "../../core/types.ts";
 import { sha256Hex } from "../../shared/crypto/sha256.ts";
-import { defaultCircuit } from "../../shared/racing/f1Circuits.ts";
+import { defaultCircuit } from "../../shared/racing/circuits.ts";
 import { slipstreamStrength } from "../../shared/racing/raceView.ts";
 import { createKartTrack, isKartCourse, wrapKartDistance, type KartCourseId, type KartLaps, type KartRaceSettings, type KartTrack } from "./kartTrack.ts";
 

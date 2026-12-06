@@ -14,6 +14,7 @@ import {
   AudioLines,
   Bird,
   CheckCircle2,
+  ChevronDown,
   CircleDot,
   Crosshair,
   Crown,
@@ -32,6 +33,7 @@ import {
   Play,
   RotateCcw,
   Shuffle,
+  SlidersHorizontal,
   Sparkles,
   Target,
   Trophy,
@@ -40,6 +42,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import "./App.css";
+import "./interface.css";
 import type {
   DrawMode,
   GameId,
@@ -56,13 +59,12 @@ import { prepareCardRound, type CardAssignment } from "./games/cards/cardDeck";
 import { defaultDuckRaceSettings, type DuckRacePlan } from "./games/duck-race/duckRaceEngine";
 import type { PreparedKartRace } from "./games/karts/kartEngine";
 import type { KartRaceSettings } from "./games/karts/kartTrack";
-import { defaultCircuit } from "./shared/racing/f1Circuits";
+import { defaultCircuit } from "./shared/racing/circuits";
 import { DuckHunt } from "./games/ducks/DuckHunt";
 import { duckStartingLivesFromSeed } from "./games/ducks/duckCommitment";
 import type { DuckContestant } from "./games/ducks/duckHuntEngine";
 import {
   defaultMarbleRaceSettings,
-  difficultyLabels,
   prepareMarbleRace,
   powerLabels,
   powersByDifficulty,
@@ -623,7 +625,6 @@ function App() {
       <main className={`app-shell ${showSplash ? "app-shell--waiting" : ""}`} inert={Boolean((activeTutorial || demoGame) && !currentResult)}>
         <Topbar
           screen={screen}
-          game={game}
           soundEnabled={soundEnabled}
           onToggleSound={toggleSound}
           voiceEnabled={voiceEnabled}
@@ -638,16 +639,12 @@ function App() {
           }}
           onBack={returnToSetup}
           roundCommitted={roundLocked}
-          roundNumber={roundNumber}
-          activeCount={activeParticipants.length}
           onOpenResults={() => setShowResults(true)}
           onOpenVersions={() => setShowVersions(true)}
           versionsDisabled={roundAnimating || !!activeTutorial || !!demoGame || !!currentResult || showResults}
           neutralMode={neutralMode}
           onToggleAppearance={() => setNeutralMode((value) => !value)}
         />
-
-        {screen === "setup" && <WebAppPanel />}
 
         {screen === "setup" ? (
           <SetupScreen
@@ -657,7 +654,6 @@ function App() {
             eligibleCount={activeParticipants.length}
             mode={mode}
             marbleDifficulty={marbleDifficulty}
-            onOpenTutorial={() => setActiveTutorial("setup")}
             onOpenDemo={openDemo}
             onKartPractice={openKartPractice}
           />
@@ -731,7 +727,6 @@ function App() {
             onFinishRuleChange={(finishRule) => {
               if (!roundLocked) setMarbleFinishRule(finishRule);
             }}
-            onHome={returnToSetup}
             onRestart={restartSession}
             restartDisabled={roundLocked}
           />
@@ -742,12 +737,7 @@ function App() {
                 <span className="eyebrow">{modeLabels[mode]} · RONDA {roundNumber}</span>
                 <h1>Carrera de Patos</h1>
               </div>
-              <div className="race-stage-actions">
-                {prize && <div className="compact-prize"><Trophy size={19} /><strong>{prize}</strong></div>}
-                <button className="text-button race-home-button" type="button" onClick={returnToSetup}>
-                  <ArrowLeft size={17} /> Volver al inicio
-                </button>
-              </div>
+              {prize && <div className="compact-prize"><Trophy size={19} /><strong>{prize}</strong></div>}
             </div>
             {duckRaceWinner || activeParticipants.length < 2 ? (
               <div className="panel duck-race__final">
@@ -769,7 +759,7 @@ function App() {
           <section className="kart-screen">
             <div className="stage-heading casino-stage-heading kart-heading">
               <div><span className="eyebrow">{kartPractice ? "PRÁCTICA" : `${modeLabels[mode]} · RONDA ${roundNumber}`}</span><h1>Carrera de Karts</h1></div>
-              <button className="text-button race-home-button" type="button" onClick={returnToSetup}><ArrowLeft size={17} /> Volver al inicio</button>
+              {!kartPractice && prize && <div className="compact-prize"><Trophy size={19} /><strong>{prize}</strong></div>}
             </div>
             {kartRaceWinner || (!kartPractice && activeParticipants.length < 2) ? (
               <div className="panel duck-race__final">
@@ -844,8 +834,6 @@ function Topbar({
   tutorialDisabled,
   onBack,
   roundCommitted,
-  roundNumber,
-  activeCount,
   onOpenResults,
   onOpenVersions,
   versionsDisabled,
@@ -853,7 +841,6 @@ function Topbar({
   onToggleAppearance,
 }: {
   screen: ActiveScreen;
-  game: GameId;
   soundEnabled: boolean;
   onToggleSound: () => void;
   voiceEnabled: boolean;
@@ -865,8 +852,6 @@ function Topbar({
   tutorialDisabled: boolean;
   onBack: () => void;
   roundCommitted: boolean;
-  roundNumber: number;
-  activeCount: number;
   onOpenResults: () => void;
   onOpenVersions: () => void;
   versionsDisabled: boolean;
@@ -876,103 +861,79 @@ function Topbar({
   const narrationStatus = useSyncExternalStore(subscribeNarrationStatus, getNarrationStatus);
   const narrationDetail = useSyncExternalStore(subscribeNarrationStatus, getNarrationDetail);
   const storageFailed = useSyncExternalStore(subscribeDrawStorage, getDrawStorageFailure);
+  const preferences = useRef<HTMLDetailsElement>(null);
+  const summary = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const closeOutside = (event: PointerEvent) => {
+      const menu = preferences.current;
+      if (menu && event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    return () => document.removeEventListener("pointerdown", closeOutside);
+  }, []);
   const voiceLabel = isTauri() ? "Daniela High · voz integrada sin internet" : "Voz del navegador · Daniela High está en la aplicación instalada";
   return (
     <header className="topbar">
-      <div className="brand-and-credit">
       <div className="brand-lockup" aria-label={neutralMode ? "Zona de Juegos" : "Auralis Fortuna Real"}>
         <div className="brand-mark" aria-hidden="true">
-          <span className="brand-mark__ring" />
-          <Crown size={23} strokeWidth={1.7} />
+          {neutralMode ? <Gamepad2 size={21} /> : <Crown size={21} strokeWidth={1.7} />}
         </div>
-        <div>
-          <div className="brand-name">{neutralMode ? <>ZONA DE <span>JUEGOS</span></> : <>FORTUNA <span>REAL</span></>}</div>
-          <div className="brand-tagline">{neutralMode ? "Juega, comparte y celebra" : "Sorteos con emoción real"}</div>
-        </div>
+        <div className="brand-name">{neutralMode ? <>Zona de <span>Juegos</span></> : <>Fortuna <span>Real</span></>}</div>
       </div>
-
-      <AuthorCard />
-      </div>
-
-      {screen !== "setup" ? (
-        <div className="round-pill" data-game={screen}>
-          {screen === "roulette" ? <CircleDot size={19} />
-            : screen === "cards" ? <Layers3 size={19} />
-              : screen === "pinball" ? <Gamepad2 size={19} />
-                : screen === "marbles" ? <Gem size={19} />
-                  : <Bird size={19} />}
-          <div>
-            <strong>Ronda {roundNumber} {screen !== "pinball" && gameGuides[screen].beta && <em className="round-pill__beta">BETA</em>}</strong>
-            <span>{activeCount} participantes · {screen === "pinball" ? "juego retirado" : gameGuides[screen].title}</span>
-          </div>
-        </div>
-      ) : (
-        <button type="button" className="fairness-pill results-open" onClick={onOpenResults}><History size={20} /><span><strong>Ver resultados</strong><small>Partidas, eliminaciones y premios</small></span></button>
-      )}
 
       <div className="topbar-actions">
-        <button type="button" className="release-history-trigger" onClick={onOpenVersions} disabled={versionsDisabled} aria-label={`Novedades e historial de versiones. Versión ${currentVersion}`}><History size={17} /><span>Novedades <small>v{currentVersion}</small></span></button>
-        <button type="button" className={`appearance-toggle ${neutralMode ? "is-active" : ""}`} aria-pressed={neutralMode} onClick={onToggleAppearance} title="Cambia la apariencia; no borra ni oculta resultados"><Gamepad2 size={17} /><span>Modo juego</span></button>
-        {screen !== "setup" && (
-          <button
-            className="back-button"
-            type="button"
-            onClick={onBack}
-            aria-label={roundCommitted ? "Cancelar la ronda comprometida y volver al inicio" : "Volver al inicio"}
-            title={roundCommitted ? "Solicita confirmación antes de cancelar la ronda" : undefined}
-          >
-            <ArrowLeft size={17} /> {roundCommitted ? "Cancelar ronda" : "Inicio"}
+        {screen === "setup" ? (
+          <button type="button" className="topbar-button results-open" onClick={onOpenResults} aria-label="Ver resultados"><History size={17} /> Resultados</button>
+        ) : (
+          <button type="button" className="topbar-button" onClick={onBack}
+            aria-label={roundCommitted ? "Cancelar la ronda comprometida y volver al inicio" : "Volver al inicio"}>
+            <ArrowLeft size={17} /> Inicio
           </button>
         )}
+        <button className="topbar-button tutorial-help-button" type="button" disabled={tutorialDisabled} aria-label={screen === "setup" ? "Abrir tutorial del inicio" : "Abrir tutorial de este juego"} title={tutorialDisabled ? "La guía estará disponible al terminar esta ronda" : "Guía paso a paso"} onClick={onOpenTutorial}>
+          <HelpCircle size={18} /> <span>Guía</span>
+        </button>
         <button
-          className={`icon-button ${soundEnabled ? "is-active" : ""}`}
+          className={`topbar-button topbar-button--icon ${soundEnabled ? "is-active" : ""}`}
           type="button"
           aria-pressed={soundEnabled}
           aria-label={soundEnabled ? "Desactivar sonidos" : "Activar sonidos"}
           title={soundEnabled ? "Desactivar sonidos" : "Activar sonidos"}
           onClick={onToggleSound}
         >
-          {soundEnabled ? <Volume2 size={19} /> : <VolumeX size={19} />}
+          {soundEnabled ? <Volume2 size={18} /> : <VolumeX size={18} />}
         </button>
-        <button
-          className={`icon-button ${voiceEnabled ? "is-active" : ""}`}
-          type="button"
-          aria-pressed={voiceEnabled}
-          aria-label={voiceEnabled ? "Desactivar locución" : "Activar locución"}
-          title={voiceEnabled ? "Desactivar locución" : "Activar locución"}
-          onClick={onToggleVoice}
-        >
-          {voiceEnabled ? <Mic size={19} /> : <MicOff size={19} />}
-        </button>
-        <label className="topbar-volume" title={`Volumen ${Math.round(audioVolume * 100)} %`}>
-          <span className="sr-only">Volumen general</span>
-          <input
-            type="range"
-            min="0"
-            max="1"
-            step="0.05"
-            value={audioVolume}
-            onChange={(event) => onVolumeChange(Number(event.target.value))}
-            aria-label="Volumen general"
-          />
-        </label>
-        <button
-          className="icon-button"
-          type="button"
-          aria-label="Probar voz natural"
-          title={voiceLabel}
-          onClick={() => fortunaAudio.previewNarration()}
-          disabled={!voiceEnabled || audioVolume <= 0 || narrationStatus === "loading"}
-        >
-          <AudioLines size={19} />
-        </button>
-        <button className="icon-button tutorial-help-button" type="button" disabled={tutorialDisabled} aria-label={screen === "setup" ? "Abrir tutorial del inicio" : "Abrir tutorial de este juego"} title={tutorialDisabled ? "La guía estará disponible al terminar esta ronda" : "Guía paso a paso"} onClick={onOpenTutorial}>
-          <HelpCircle size={20} />
-          <span>Guía</span>
-        </button>
-        <button className="icon-button" type="button" aria-label="Pantalla completa" onClick={onToggleFullscreen}>
-          <Expand size={19} />
-        </button>
+        <details className="topbar-preferences" ref={preferences} onKeyDown={(event) => {
+          if (event.key === "Escape" && preferences.current?.open) {
+            event.stopPropagation();
+            preferences.current.open = false;
+            summary.current?.focus();
+          }
+        }}>
+          <summary className="topbar-button" ref={summary} title="Ajustes y novedades"><SlidersHorizontal size={17} /> <span>Ajustes</span></summary>
+          <div className="topbar-preferences__body">
+            <label className="topbar-preferences__volume">
+              <span>Volumen general <small>{Math.round(audioVolume * 100)} %</small></span>
+              <input type="range" min="0" max="1" step="0.05" value={audioVolume} aria-label="Volumen general" onChange={(event) => onVolumeChange(Number(event.target.value))} />
+            </label>
+            <button type="button" className="topbar-button" aria-pressed={voiceEnabled} onClick={onToggleVoice}>
+              {voiceEnabled ? <Mic size={17} /> : <MicOff size={17} />} Locución <small>{voiceEnabled ? "Activada" : "Desactivada"}</small>
+            </button>
+            <button type="button" className="topbar-button" title={voiceLabel} onClick={() => fortunaAudio.previewNarration()} disabled={!voiceEnabled || audioVolume <= 0 || narrationStatus === "loading"}>
+              <AudioLines size={17} /> Probar voz natural
+            </button>
+            <button type="button" className="topbar-button" aria-pressed={neutralMode} onClick={onToggleAppearance}><Gamepad2 size={17} /> Modo juego <small>{neutralMode ? "Activado" : "Desactivado"}</small></button>
+            <button type="button" className="topbar-button" onClick={onToggleFullscreen}><Expand size={17} /> Pantalla completa</button>
+            <button type="button" className="topbar-button" onClick={() => {
+              if (preferences.current) preferences.current.open = false;
+              summary.current?.focus();
+              onOpenVersions();
+            }} disabled={versionsDisabled} aria-label={`Novedades e historial de versiones. Versión ${currentVersion}`}>
+              <History size={17} /> Novedades <small>v{currentVersion}</small>
+            </button>
+            <AuthorCard />
+          </div>
+        </details>
       </div>
       <span className={`narration-status ${narrationStatus === "error" ? "is-error" : narrationStatus === "idle" || narrationStatus === "browser" ? "sr-only" : ""}`} role="status">
         {narrationStatus === "error" ? `Daniela High: ${narrationDetail} Pulsa Probar voz para reintentar.`
@@ -991,7 +952,6 @@ function SetupScreen({
   eligibleCount,
   mode,
   marbleDifficulty,
-  onOpenTutorial,
   onOpenDemo,
   onKartPractice,
 }: {
@@ -1001,7 +961,6 @@ function SetupScreen({
   eligibleCount: number;
   mode: DrawMode;
   marbleDifficulty: MarbleDifficulty;
-  onOpenTutorial: () => void;
   onOpenDemo: (game: GameId) => void;
   onKartPractice: () => void;
 }) {
@@ -1009,52 +968,37 @@ function SetupScreen({
   const selectedGuide = gameGuides[isGamePlayable(game) ? game : "roulette"];
   const gameChosen = useDrawStore((state) => state.setupGameChosen) && isGamePlayable(game);
   const modeChosen = useDrawStore((state) => state.setupModeChosen);
-  const participantsReady = eligibleCount >= 2;
-  const ready = participantsReady && gameChosen && modeChosen;
-  const focusSetupControl = (selector: string, fallback?: string) => {
-    const target = document.querySelector<HTMLElement>(selector) ?? (fallback ? document.querySelector<HTMLElement>(fallback) : null);
-    target?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "center" });
-    target?.focus({ preventScroll: true });
-  };
+  const remaining = eligibleCount < 2 ? "Agrega o habilita al menos dos participantes."
+    : !gameChosen ? "Elige un juego."
+      : !modeChosen ? "Elige un modo." : null;
   return (
     <section className="setup-page">
-      <div className="setup-hero setup-hero--ribbon"><WinnersRibbon /></div>
-
-      <nav className="setup-journey" aria-label="Pasos para preparar la partida">
-        <button type="button" aria-label="Paso 1: cargar participantes" aria-current={!participantsReady ? "step" : undefined} onClick={() => focusSetupControl('.setup-name-entry input')} className={participantsReady ? "is-complete" : "is-current"}><i>{participantsReady ? <CheckCircle2 size={18} /> : 1}</i><b>Participantes</b><small>{participantsReady ? `${eligibleCount} habilitados` : "Agrega o habilita mínimo 2"}</small></button>
-        <button type="button" aria-label="Paso 2: elegir juego" aria-current={participantsReady && !gameChosen ? "step" : undefined} onClick={() => focusSetupControl('.game-options--large [aria-checked="true"]', '.game-options--large button:not(:disabled)')} className={gameChosen ? "is-complete" : participantsReady ? "is-current" : ""}><i>{gameChosen ? <CheckCircle2 size={18} /> : 2}</i><b>Seleccionar juego</b><small>{gameChosen ? selectedGuide.title : "Elige tu experiencia"}</small></button>
-        <button type="button" aria-label="Paso 3: elegir modo" aria-current={participantsReady && gameChosen && !modeChosen ? "step" : undefined} onClick={() => focusSetupControl('.mode-options--two [aria-checked="true"]', '.mode-options--two button:not(:disabled)')} className={modeChosen && gameChosen ? "is-complete" : participantsReady && gameChosen ? "is-current" : ""}><i>{modeChosen && gameChosen ? <CheckCircle2 size={18} /> : 3}</i><b>Seleccionar modo</b><small>{modeChosen && gameChosen ? modeLabels[mode] : "Define cómo se decide"}</small></button>
-      </nav>
-
-        <div className="setup-launch-bar">
-          <div className="setup-summary">
-            <Users size={19} />
-            <span>
-              <strong>{participantCount}</strong> cargados · {eligibleCount} habilitados
-              {mode === "elimination" && <> · Tiempo mínimo visual: <strong>{estimatedDuration}</strong></>}
-            </span>
-          </div>
-          <button
-            type="button"
-            className="start-button setup-start-button setup-hero-start"
-            data-tour="start-draw"
-            onClick={onStart}
-            disabled={!ready}
-            title={!ready
-              ? "Completa el paso marcado en amarillo"
-              : `Entrar a ${game === "roulette" ? "la ruleta" : game === "cards" ? "la mesa de cartas" : selectedGuide.title}`}
-          >
-            <Play size={21} fill="currentColor" /> {!participantsReady ? "Faltan participantes" : !gameChosen ? "Selecciona un juego" : !modeChosen ? "Selecciona un modo" : `Entrar a ${selectedGuide.title}`}
-          </button>
-        </div>
-
+      <h1 className="setup-heading">Preparar partida</h1>
       <div className="setup-grid">
         <ParticipantPanel />
         <div className="setup-right-column">
           <DrawSetup onOpenDemo={onOpenDemo} onKartPractice={onKartPractice} />
-          <WinnerHistory />
-          <div className="setup-help"><button type="button" onClick={onOpenTutorial}><HelpCircle size={16} /> Ayuda del inicio</button><button type="button" disabled={!isGamePlayable(game)} onClick={() => onOpenDemo(game)}><Play size={15} /> Ver demostración</button></div>
+          <div className="setup-launch-bar">
+            <div className="setup-launch-copy">
+              <span id="setup-next-step" role="status">{remaining ?? `${eligibleCount} de ${participantCount} participantes habilitados`}</span>
+              {!remaining && mode === "elimination" && <small>Duración mínima estimada: {estimatedDuration}</small>}
+            </div>
+            <button type="button" className="start-button setup-start-button setup-hero-start" data-tour="start-draw"
+              onClick={onStart} disabled={remaining !== null} aria-describedby="setup-next-step">
+              <Play size={17} fill="currentColor" /> {gameChosen ? `Entrar a ${selectedGuide.title}` : "Entrar al juego"}
+            </button>
+          </div>
         </div>
+      </div>
+      <div className="setup-extras">
+        <details className="content-disclosure">
+          <summary><Trophy size={17} /> Ganadores y premios <ChevronDown size={16} /></summary>
+          <div className="content-disclosure__body">
+            <WinnersRibbon />
+            <WinnerHistory />
+          </div>
+        </details>
+        <WebAppPanel />
       </div>
     </section>
   );
@@ -1461,7 +1405,6 @@ function MarblesScreen({
   onFinish,
   onDifficultyChange,
   onFinishRuleChange,
-  onHome,
   onRestart,
   restartDisabled,
 }: {
@@ -1485,7 +1428,6 @@ function MarblesScreen({
   onFinish: (racer: MarbleRacer, label: string, standings?: readonly GameStanding[]) => void;
   onDifficultyChange: (difficulty: MarbleDifficulty) => void;
   onFinishRuleChange: (finishRule: MarbleFinishRule) => void;
-  onHome: () => void;
   onRestart: () => void;
   restartDisabled: boolean;
 }) {
@@ -1528,11 +1470,8 @@ function MarblesScreen({
         <div className="stage-heading casino-stage-heading">
           <div>
             <span className="eyebrow">{modeLabels[mode]} · RONDA {roundNumber}</span>
-            <h1>Carrera de canicas</h1>
+            <h1>Carrera de Canicas</h1>
           </div>
-          <button className="text-button race-home-button" type="button" onClick={onHome}>
-            <ArrowLeft size={17} /> Volver al inicio
-          </button>
         </div>
 
         {finalWinner ? (
@@ -1565,49 +1504,38 @@ function MarblesScreen({
       </section>
 
       <aside className="casino-info-column marbles-info-column">
-        <section className="panel casino-mode-card">
-          <div className="panel-title"><Flag size={18} /> {modeLabels[mode]}</div>
-          <p className="mode-description">
-            {mode === "direct"
-              ? `La canica que llegue ${finishRule === "first" ? "primera" : "última"} gana. La persona ganadora queda fuera hasta que decidas habilitarla nuevamente.`
-              : `La canica que llegue ${finishRule === "first" ? "primera" : "última"} queda eliminada. El circuito y las vueltas se conservan para la siguiente ronda.`}
-          </p>
-          <div className="cards-process-mini marbles-process-mini">
-            <span>1 · Pista</span><span>2 · Poderes</span><span>3 · Carrera</span><span>4 · Meta</span>
-          </div>
-        </section>
-
-        <section className="panel marble-map-info-card">
-          <div className="panel-title panel-title--spread">
-            <span><Dices size={18} /> Mapa actual</span>
-            <small>{difficultyLabels[difficulty]}</small>
-          </div>
-          {trackInfo ? (
-            <div className="marble-map-info-grid">
-              <span><small>Semilla</small><strong>{trackInfo.signature.toUpperCase()}</strong></span>
-              <span><small>Longitud</small><strong>{trackInfo.lengthRating}</strong></span>
-              <span><small>Zonas</small><strong>{trackInfo.zones.length}</strong></span>
-              <span><small>Secciones</small><strong>{trackInfo.sections.length}</strong></span>
-              <span><small>Trampas</small><strong>{trackInfo.obstacles.length}</strong></span>
-              <span><small>Poderes</small><strong>{trackInfo.powerZones.length}</strong></span>
-              <span><small>Eventos</small><strong>{trackInfo.events.length}</strong></span>
-              <span><small>Escala</small><strong>{trackInfo.mapScale.toFixed(2)}×</strong></span>
+        <details className="content-disclosure marble-map-info-card">
+          <summary><Dices size={17} /> Detalles de la pista <ChevronDown size={16} /></summary>
+          <div className="content-disclosure__body">
+            <p className="mode-description">
+              {mode === "direct"
+                ? `La canica que llegue ${finishRule === "first" ? "primera" : "última"} gana. Puedes volver a habilitar a la persona ganadora.`
+                : `La canica que llegue ${finishRule === "first" ? "primera" : "última"} queda eliminada. El circuito y las vueltas se conservan para la siguiente ronda.`}
+            </p>
+            {trackInfo ? (
+              <div className="marble-map-info-grid">
+                <span><small>Semilla</small><strong>{trackInfo.signature.toUpperCase()}</strong></span>
+                <span><small>Longitud</small><strong>{trackInfo.lengthRating}</strong></span>
+                <span><small>Zonas</small><strong>{trackInfo.zones.length}</strong></span>
+                <span><small>Secciones</small><strong>{trackInfo.sections.length}</strong></span>
+                <span><small>Trampas</small><strong>{trackInfo.obstacles.length}</strong></span>
+                <span><small>Poderes</small><strong>{trackInfo.powerZones.length}</strong></span>
+                <span><small>Eventos</small><strong>{trackInfo.events.length}</strong></span>
+                <span><small>Escala</small><strong>{trackInfo.mapScale.toFixed(2)}×</strong></span>
+              </div>
+            ) : (
+              <div className="history-empty">{finalWinner ? "Carrera finalizada" : "Generando pista…"}</div>
+            )}
+            <div className="panel-title"><Sparkles size={16} /> Poderes y efectos</div>
+            <div className="marble-power-legend">
+              {powersByDifficulty[difficulty].map((power) => (
+                <span key={power} className={`marble-power-chip marble-power-chip--${power}`}>
+                  <i />{powerLabels[power]}
+                </span>
+              ))}
             </div>
-          ) : (
-            <div className="history-empty">{finalWinner ? "Carrera finalizada" : "Generando módulos compatibles…"}</div>
-          )}
-        </section>
-
-        <section className="panel marble-power-legend-card">
-          <div className="panel-title"><Sparkles size={18} /> Poderes y efectos</div>
-          <div className="marble-power-legend">
-            {powersByDifficulty[difficulty].map((power) => (
-              <span key={power} className={`marble-power-chip marble-power-chip--${power}`}>
-                <i />{powerLabels[power]}
-              </span>
-            ))}
           </div>
-        </section>
+        </details>
 
         <section className="panel casino-prize-card">
           <div className="panel-title"><Gift size={18} /> Premio actual</div>

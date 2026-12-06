@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bird, Clock3, Flag, Map as MapIcon, Play, RefreshCw, RotateCcw, Tv, Waves } from "lucide-react";
+import { Bird, ChevronDown, Clock3, Flag, Play, RefreshCw, RotateCcw, Tv, Waves } from "lucide-react";
 import type { DrawMode, GameStanding, Participant } from "../../core/types";
 import { fortunaAudio } from "../../shared/audio/audioEngine";
-import { CircuitOptions } from "../../shared/racing/CircuitOptions";
+import { CircuitPicker } from "../../shared/racing/CircuitPicker";
 import { RaceLapIndicator, RaceLapSelect } from "../../shared/racing/RaceLaps";
-import { f1Circuits, isCircuitId } from "../../shared/racing/f1Circuits";
+import { raceCircuits, isCircuitId } from "../../shared/racing/circuits";
 import { broadcastShot, type RaceView } from "../../shared/racing/raceView";
 import { createDuckRiverPainter, DUCK_RIVER_HEIGHT, DUCK_RIVER_WIDTH } from "./duckRaceCanvas";
 import {
@@ -230,7 +230,7 @@ export function DuckRace({ participants, mode, initialSeed, settings, onSettings
   const estimatedTime = formatRaceTime(Math.round(race.durationMs / 5000) * 5);
   const longerRoute = Math.round(course.longestDistance);
 
-  const mapName = race.circuit ? f1Circuits[race.circuit].name : duckRiverNames[race.layout];
+  const mapName = race.circuit ? raceCircuits[race.circuit].name : duckRiverNames[race.layout];
   const laps = race.laps ?? 1;
   const leadLap = (standings.find(row => row.swimmer.participant.id === followedId) ?? standings[0])?.lap ?? 1;
   const selection = { layout: race.layout, circuit: race.circuit, procedural: Boolean(race.variant), variant: race.variant, laps };
@@ -256,17 +256,10 @@ export function DuckRace({ participants, mode, initialSeed, settings, onSettings
           event.preventDefault();
           if (validDistance && pendingDistance) changeRiver(selection, false);
         }}>
-          <label className="duck-race__map-field">
-            <span><MapIcon size={15} aria-hidden="true" /> Mapa del río</span>
-            <select value={race.circuit ?? race.layout} aria-label="Elegir mapa del río" disabled={mapLocked}
-              onChange={event => {
-                const value = event.target.value;
-                changeRiver(isCircuitId(value) ? { layout: race.layout, circuit: value, laps } : { layout: value as DuckRiverLayout, laps }, true);
-              }}>
-              <CircuitOptions />
-              <optgroup label="Ríos de Fortuna Real">{Object.entries(duckRiverNames).map(([layout, name]) => <option key={layout} value={layout}>{name}</option>)}</optgroup>
-            </select>
-          </label>
+          <CircuitPicker<DuckRiverLayout> game="patos" value={race.circuit ?? race.layout} variant={race.variant}
+            label="Mapa del río" accessibleLabel="Elegir mapa del río" disabled={mapLocked} originalMaps={duckRiverNames}
+            onSelect={(value, generate) => changeRiver(isCircuitId(value)
+              ? { layout: race.layout, circuit: value, laps, procedural: generate } : { layout: value, laps }, true)} />
           <RaceLapSelect value={laps} disabled={mapLocked} onChange={value => changeRiver({ ...selection, laps: value }, false)} />
           <div className="duck-race__distance-controls">
             <label className="duck-race__map-field">
@@ -296,7 +289,9 @@ export function DuckRace({ participants, mode, initialSeed, settings, onSettings
           <canvas ref={webglRef} className={renderMode === "3d" ? "is-active" : ""} aria-hidden="true" />
           <canvas ref={fallbackRef} width={DUCK_RIVER_WIDTH} height={DUCK_RIVER_HEIGHT} className={renderMode === "2d" ? "is-active" : ""} aria-hidden="true" />
         </div>
-        <ul className="duck-race__legend" aria-label="Elementos del río">
+        <details className="content-disclosure duck-race__course-legend">
+          <summary><Waves size={16} /> Elementos del río <ChevronDown size={16} /></summary>
+          <ul className="duck-race__legend" aria-label="Elementos del río">
           <li><i className="duck-race__key--fast" /> Corriente rápida</li>
           <li><i className="duck-race__key--slow" /> Agua lenta</li>
           <li><i className="duck-race__key--obstacle" /> Troncos y piedras</li>
@@ -304,7 +299,8 @@ export function DuckRace({ participants, mode, initialSeed, settings, onSettings
           <li><i className="duck-race__key--crocodile" /> Cocodrilos</li>
           {rapids > 0 && <li><i className="duck-race__key--rapid" /> Saltos de agua</li>}
           {features.some(feature => feature.kind === "eddy") && <li><i className="duck-race__key--eddy" /> Remolinos</li>}
-        </ul>
+          </ul>
+        </details>
         <div className="duck-race__map-tools">
           <button type="button" className="text-button duck-race__new-map" disabled={mapLocked} onClick={() => changeRiver({ ...selection, procedural: true, variant: undefined }, true)}>
             <RefreshCw size={16} /> Generar variante

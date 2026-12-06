@@ -1,5 +1,5 @@
 import { CatmullRomCurve3, MathUtils, Vector3 } from "three";
-import { circuitCenterline, circuitOverpass, overpassHeight } from "../../shared/racing/f1Circuits.ts";
+import { circuitCenterline, circuitOverpass, overpassHeight } from "../../shared/racing/circuits.ts";
 import type { DuckRacePlan, DuckRiverLayout } from "./duckRaceEngine.ts";
 
 export interface RiverPoint {

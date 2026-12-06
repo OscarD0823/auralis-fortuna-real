@@ -1,5 +1,5 @@
 import type { Participant } from "../../core/types.ts";
-import { raceSeedRandom } from "../../shared/racing/f1Circuits.ts";
+import { raceSeedRandom } from "../../shared/racing/circuits.ts";
 import { slipstreamStrength, type RaceLaps } from "../../shared/racing/raceView.ts";
 import { duckHazardProgress, DUCK_INJURY_SPEED, isDuckWaterway, type DuckIncidentKind, type DuckRiverArm,
   type DuckRiverFeature, type DuckRiverFork, type DuckSwimmer } from "./duckRaceEngine.ts";

@@ -1,6 +1,6 @@
 import type { DrawMode, GameStanding, Participant } from "../../core/types.ts";
 import { sha256Hex } from "../../shared/crypto/sha256.ts";
-import { defaultCircuit, f1Circuits, isCircuitId, type CircuitId } from "../../shared/racing/f1Circuits.ts";
+import { defaultCircuit, isCircuitId, raceCircuits, type CircuitId } from "../../shared/racing/circuits.ts";
 import type { RaceLaps } from "../../shared/racing/raceView.ts";
 import { simulateDuckField } from "./duckRaceDynamics.ts";
 import { createDuckRiverCourse, duckDistanceRange, isDuckDistance, type DuckRiverCourse } from "./duckRiverCourse.ts";
@@ -161,7 +161,7 @@ const parseCircuitSeed = (seed: string) => {
   const match = current ?? /^dr6-([a-z0-9]+)\.([pr])-(\d+)-(.+)$/.exec(seed);
   if (!match || !isDuckDistance(Number(match[3]))) return undefined;
   const circuit = isCircuitId(match[1]) ? match[1] : undefined;
-  const layout = circuit ? f1Circuits[circuit].terrain === "dry" ? "gorge" : "delta" : riverLayouts.find(item => item === match[1]);
+  const layout = circuit ? raceCircuits[circuit].terrain === "dry" ? "gorge" : "delta" : riverLayouts.find(item => item === match[1]);
   if (!layout) return undefined;
   return { layout, distanceMeters: Number(match[3]), token: current ? current[5] : match[4], procedural: match[2] === "p",
     circuit, laps: (current ? Number(current[4]) : 1) as RaceLaps, version: current ? 7 : 6 } as const;

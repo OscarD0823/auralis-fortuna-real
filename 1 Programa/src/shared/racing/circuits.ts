@@ -1,11 +1,39 @@
 import { CatmullRomCurve3, MathUtils, Vector3 } from "three";
+import osmCircuitPoints from "./data/circuitos-osm.json" with { type: "json" };
+import historicalCircuitPoints from "./data/circuitos-historicos.json" with { type: "json" };
+import { dakarCircuits } from "./dakarCircuits.ts";
+import { historicalDakarCircuits } from "./dakarHistory.ts";
 import { f1CircuitData } from "./f1CircuitData.ts";
+import { motorsportCircuits, referenceCircuits } from "./motorsportCircuits.ts";
 
-export type CircuitId = keyof typeof f1CircuitData;
+type CircuitDefinition = {
+  name: string;
+  terrain: "city" | "forest" | "dry";
+  points: readonly (readonly number[])[];
+  note?: string;
+  source?: "osm" | "historical";
+};
+type GeographicCircuitId = keyof typeof osmCircuitPoints | keyof typeof historicalCircuitPoints;
+export type CircuitId = keyof typeof f1CircuitData | GeographicCircuitId | keyof typeof referenceCircuits |
+  keyof typeof dakarCircuits | keyof typeof historicalDakarCircuits;
 export const defaultCircuit: CircuitId = "monaco";
 export const f1Circuits = f1CircuitData;
-export const circuitIds = Object.keys(f1Circuits) as CircuitId[];
-export const isCircuitId = (value: string): value is CircuitId => Object.prototype.hasOwnProperty.call(f1Circuits, value);
+
+const geographicPoints = { ...osmCircuitPoints, ...historicalCircuitPoints };
+const geographicCircuits = {} as Record<GeographicCircuitId, CircuitDefinition>;
+for (const id of Object.keys(geographicPoints) as GeographicCircuitId[]) {
+  geographicCircuits[id] = {
+    ...motorsportCircuits[id],
+    points: geographicPoints[id],
+    source: Object.prototype.hasOwnProperty.call(osmCircuitPoints, id) ? "osm" : "historical",
+  };
+}
+
+export const raceCircuits: Record<CircuitId, CircuitDefinition> = {
+  ...f1CircuitData, ...geographicCircuits, ...referenceCircuits, ...historicalDakarCircuits, ...dakarCircuits,
+};
+export const circuitIds = Object.keys(raceCircuits) as CircuitId[];
+export const isCircuitId = (value: string): value is CircuitId => Object.prototype.hasOwnProperty.call(raceCircuits, value);
 
 export function raceSeedRandom(seed: string) {
   let value = 2166136261;
@@ -36,10 +64,10 @@ export function deformCircuit(points: readonly [number, number][], seed?: string
 }
 
 export function circuitCenterline(id: CircuitId, variant?: string) {
-  const source = f1Circuits[id].points.map(([x, z]): [number, number] => [x, z]);
+  const source = raceCircuits[id].points.map(([x, z]): [number, number] => [x, z]);
   const outline = deformCircuit(source, variant);
   const curve = new CatmullRomCurve3(outline.map(([x, z]) => new Vector3(x, 0, z)), true);
-  curve.arcLengthDivisions = 1600;
+  curve.arcLengthDivisions = Object.prototype.hasOwnProperty.call(f1Circuits, id) ? 1600 : Math.max(1600, outline.length * 5);
   return curve;
 }
 

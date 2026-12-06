@@ -1,6 +1,6 @@
 import type { DrawMode, MarbleDifficulty, MarbleFinishRule, Participant } from "../../core/types";
 import { CatmullRomCurve3, Vector3 } from "three";
-import { circuitCenterline, circuitOverpass, defaultCircuit, deformCircuit, f1Circuits, isCircuitId, overpassHeight, type CircuitId } from "../../shared/racing/f1Circuits.ts";
+import { circuitCenterline, circuitOverpass, defaultCircuit, deformCircuit, isCircuitId, overpassHeight, raceCircuits, type CircuitId } from "../../shared/racing/circuits.ts";
 import type { RaceLaps } from "../../shared/racing/raceView.ts";
 import { buildMarbleGuide, marbleLayoutIds, type MarbleLayout } from "./marbleTrackLayouts.ts";
 import { activeMarbleWeather, marbleWeatherAtProgress, marbleWeatherEnvelope, marbleWeatherTime, scheduleMarbleWeather } from "./marbleWeather.ts";
@@ -676,7 +676,7 @@ function buildMarbleCircuit(base: MarbleTrack, settings: MarbleRaceSettings): Ma
     startPointIndex = endPointIndex;
     return mapped;
   });
-  const location = circuit ? f1Circuits[circuit].name : "Circuito de la Fundición";
+  const location = circuit ? raceCircuits[circuit].name : "Circuito de la Fundición";
   return { ...base, name: location, ...(circuit ? { circuit } : {}), closed: true, laps: settings.laps, mapScale, points, sections,
     lengthMeters: Math.round(length * worldScale), signature: `${base.signature}-${settings.course}-${settings.laps}`,
     zones: base.zones.map(zone => ({ ...zone, startProgress: remap(zone.startProgress), endProgress: remap(zone.endProgress), centerProgress: remap(zone.centerProgress) })),

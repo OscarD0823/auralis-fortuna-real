@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { createRaceRenderer } from "../../shared/rendering/createRaceRenderer";
-import { createWaterNormalTexture, outdoorReflection } from "../../shared/rendering/outdoorMaterials";
+import { createFeatherTexture, createWaterNormalTexture, outdoorReflection } from "../../shared/rendering/outdoorMaterials";
 import { broadcastShot, type RaceView } from "../../shared/racing/raceView";
 import {
   duckHazardProgress, duckSwimmerPosition, duckSwimmerStatus, getDuckRiverFeatures, isDuckWaterway, usesTerrainRiver,
@@ -13,30 +13,10 @@ const tau = Math.PI * 2;
 
 const addWater = (scene: THREE.Scene, race: DuckRacePlan, course: DuckRiverCourse) => {
   const palette = riverPalettes[race.layout];
-  const textureCanvas = document.createElement("canvas");
-  textureCanvas.width = textureCanvas.height = 128;
-  const context = textureCanvas.getContext("2d");
-  if (context) {
-    context.fillStyle = "#deded5";
-    context.fillRect(0, 0, 128, 128);
-    for (let wave = 0; wave < 150; wave += 1) {
-      const x = riverNoise(wave, 11) * 128;
-      const y = riverNoise(wave, 12) * 128;
-      const width = 1 + riverNoise(wave, 13) * 14;
-      context.strokeStyle = wave % 3 === 0 ? "#ffffff73" : "#7b9a9134";
-      context.beginPath();
-      context.moveTo(x, y);
-      context.quadraticCurveTo(x + width / 2, y - 2.4, x + width, y + 1.8);
-      context.stroke();
-    }
-  }
-  const texture = new THREE.CanvasTexture(textureCanvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(2.2, course.length / 8.8);
-  texture.anisotropy = 4;
   const normal = createWaterNormalTexture();
-  normal.repeat.set(2.8, course.length / 6.4);
+  normal.repeat.set(1.5, course.length / 9.7);
+  const ripples = normal.clone();
+  ripples.repeat.set(3.6, course.length / 5.3);
 
   const waterFeatures = getDuckRiverFeatures(race).filter(isDuckWaterway);
   const positions: number[] = [];
@@ -47,6 +27,7 @@ const addWater = (scene: THREE.Scene, race: DuckRacePlan, course: DuckRiverCours
   const meetingLanes = new Map(race.forks?.flatMap(fork => fork.arms.map(arm => [arm.id, { center: arm.center, width: 1 / fork.arms.length }])));
   const deep = new THREE.Color(palette.water);
   const shallows = new THREE.Color(palette.shallows);
+  const riverbed = new THREE.Color(palette.wet).lerp(shallows, .28);
   const rapidColor = new THREE.Color(0xc6e3d3);
   const currentsColor = new THREE.Color(0x77b7af);
   const slackColor = new THREE.Color(0x335f6f);
@@ -68,10 +49,14 @@ const addWater = (scene: THREE.Scene, race: DuckRacePlan, course: DuckRiverCours
       for (let column = 0; column <= lanes; column += 1) {
         const lane = column / lanes * 2 - 1;
         const meetingLane = inlet ? inlet.center + lane * inlet.width : lane;
-        positions.push(point.x + lane * point.nx * point.width, point.y, point.z + lane * point.nz * point.width);
+        const x = point.x + lane * point.nx * point.width;
+        const z = point.z + lane * point.nz * point.width;
+        positions.push(x, point.y, z);
         uv.push((1 + meetingLane) / 2, progress);
-        const shoreTint = THREE.MathUtils.lerp(Math.abs(meetingLane) ** 2.6, Math.abs(lane) ** 2.6, shoreBlend);
-        color.copy(deep).lerp(shallows, shoreTint * .83);
+        const distance = Math.abs(THREE.MathUtils.lerp(meetingLane, lane, shoreBlend));
+        const riverbedVariation = .5 + .5 * Math.sin(x * .75 + z * .31) * Math.cos(z * .59 - x * .47);
+        color.copy(deep).lerp(shallows, THREE.MathUtils.smoothstep(distance, .24, .94) * (.68 + riverbedVariation * .19));
+        color.lerp(riverbed, THREE.MathUtils.smoothstep(distance, .79, 1.04) * (.28 + riverbedVariation * .25));
         if (weather) {
           if (weather.kind === "rapid") color.lerp(rapidColor, blend * (.31 + Math.sin(row * 1.13 + column * .45) ** 2 * .34));
           else color.lerp(lane * weather.fastSide > 0 ? currentsColor : slackColor, blend * .65);
@@ -91,9 +76,10 @@ const addWater = (scene: THREE.Scene, race: DuckRacePlan, course: DuckRiverCours
   geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  const mesh = riverMesh(scene, geometry, new THREE.MeshPhysicalMaterial({ vertexColors: true, map: texture,
-    roughnessMap: texture, normalMap: normal, normalScale: new THREE.Vector2(.58, .64),
-    roughness: .35, metalness: .07, clearcoat: .71, clearcoatRoughness: .24, envMapIntensity: .95, side: THREE.DoubleSide }));
+  const mesh = riverMesh(scene, geometry, new THREE.MeshPhysicalMaterial({ vertexColors: true,
+    normalMap: normal, normalScale: new THREE.Vector2(.42, .55), roughness: .33, ior: 1.333,
+    clearcoat: .47, clearcoatRoughness: .24, clearcoatNormalMap: ripples,
+    clearcoatNormalScale: new THREE.Vector2(.42, .34), envMapIntensity: 1.16, side: THREE.DoubleSide }));
   mesh.name = "Riverbed and currents";
   const abutment: number[] = [];
   for (let index = 1; index < course.waterSamples.length; index++) {
@@ -140,8 +126,8 @@ const addWater = (scene: THREE.Scene, race: DuckRacePlan, course: DuckRiverCours
   }
 
   return (seconds: number) => {
-    texture.offset.y = -seconds * .2;
-    normal.offset.set(Math.sin(seconds * .36) * .06, -seconds * .28);
+    normal.offset.set(.043 * seconds, -.21 * seconds);
+    ripples.offset.set(-.071 * seconds, -.36 * seconds);
     flecks.forEach(({ feature, lane, offset, length }, index) => {
       const speed = feature.kind === "rapid" ? 1.02 : lane * feature.fastSide > 0 ? .6 : .19;
       const local = THREE.MathUtils.euclideanModulo(offset + seconds * speed, 1);
@@ -243,17 +229,17 @@ const addThreat = (scene: THREE.Scene, course: DuckRiverCourse, hazard: DuckHaza
 };
 
 const duckParts = [
-  { position: [0, .285, -.17], size: [.42, .34, .72], color: 0xb3a28a, feather: true },
-  { position: [0, .27, -.68], size: [.24, .15, .36], color: 0x786551, feather: true },
-  { position: [-.27, .39, -.22], size: [.17, .18, .49], color: 0x8e8374, feather: true },
-  { position: [.27, .39, -.22], size: [.17, .18, .49], color: 0x8e8374, feather: true },
-  { position: [-.38, .37, -.37], size: [.057, .077, .28], color: 0x53656d, feather: true },
-  { position: [.38, .37, -.37], size: [.057, .077, .28], color: 0x53656d, feather: true },
-  { position: [0, .51, .19], size: [.245, .285, .24], color: 0xcab792, feather: true },
+  { position: [0, .275, -.18], size: [.42, .34, .72], color: 0xb5a189, feather: true },
+  { position: [0, .275, -.71], size: [.225, .128, .36], color: 0x67594a, feather: true },
+  { position: [-.27, .395, -.25], size: [.179, .192, .51], color: 0x898176, feather: true },
+  { position: [.27, .395, -.25], size: [.179, .192, .51], color: 0x898176, feather: true },
+  { position: [-.398, .421, -.37], size: [.057, .077, .28], color: 0x3b516a, feather: true },
+  { position: [.398, .421, -.37], size: [.057, .077, .28], color: 0x3b516a, feather: true },
+  { position: [0, .51, .19], size: [.245, .285, .24], color: 0x9e775e, feather: true },
   { position: [0, .588, .24], size: [.244, .092, .245], color: 0xffffff, participant: true },
-  { position: [0, .746, .37], size: [.234, .222, .266], color: 0x585f44, feather: true },
-  { position: [0, .665, .644], size: [.157, .061, .206], color: 0xb8994e },
-  { position: [0, .627, .646], size: [.148, .023, .198], color: 0x79532f },
+  { position: [0, .746, .37], size: [.234, .222, .266], color: 0x345b4d, feather: true },
+  { position: [0, .659, .644], size: [.153, .047, .213], color: 0xc29c50 },
+  { position: [0, .628, .648], size: [.145, .019, .202], color: 0x79532f },
   { position: [-.195, .785, .475], size: [.053, .047, .057], color: 0x292827 },
   { position: [.195, .785, .475], size: [.053, .047, .057], color: 0x292827 },
   { position: [-.224, .801, .494], size: [.017, .017, .015], color: 0xd4cbad },
@@ -261,31 +247,12 @@ const duckParts = [
   { position: [0, .66, -.26], size: [.235, .052, .14], color: 0xe9f0dc, injured: true },
 ] as const;
 
-const featherTexture = () => {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 128;
-  const context = canvas.getContext("2d");
-  if (context) {
-    context.fillStyle = "#cecece";
-    context.fillRect(0, 0, 128, 128);
-    for (let row = -1; row < 12; row++) for (let column = -1; column <= 12; column++) {
-      const x = column * 12 + (row % 2) * 6;
-      const y = row * 11.65 + riverNoise(row * 12 + column, 60) * 3;
-      context.strokeStyle = column % 3 ? "#7575758c" : "#f7f7f7be";
-      context.lineWidth = .9;
-      context.beginPath(); context.moveTo(x - 5, y - 5);
-      context.quadraticCurveTo(x, y + 7, x + 5, y - 5); context.stroke();
-    }
-  }
-  return new THREE.CanvasTexture(canvas);
-};
-
 const addDuckField = (scene: THREE.Scene, course: DuckRiverCourse, race: DuckRacePlan) => {
   const model = new THREE.SphereGeometry(1, race.swimmers.length > 50 ? 10 : 16, race.swimmers.length > 50 ? 7 : 11);
-  const feathers = featherTexture();
+  const feathers = createFeatherTexture();
   const instances = duckParts.map(part => {
-    const surface = riverMaterial(part.color, "feather" in part ? .81 : .53);
-    if ("feather" in part) { surface.bumpMap = feathers; surface.bumpScale = .035; }
+    const surface = new THREE.MeshStandardMaterial({ color: part.color, roughness: "feather" in part ? .87 : .53 });
+    if ("feather" in part) { surface.bumpMap = feathers; surface.bumpScale = .025; }
     const mesh = new THREE.InstancedMesh(model, surface, race.swimmers.length);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
@@ -357,8 +324,8 @@ const addDuckField = (scene: THREE.Scene, course: DuckRiverCourse, race: DuckRac
       for (const side of [-1, 1]) {
         const rowIndex = index * 4 + Number(side === 1) * 2;
         const shift = (mistake ? .61 : .39) * side * size;
-        wake.setXYZ(rowIndex, point.x - point.tx * trail * .4 + point.nx * shift, point.y + .045, point.z - point.tz * trail * .4 + point.nz * shift);
-        wake.setXYZ(rowIndex + 1, point.x - point.tx * trail + point.nx * shift, point.y + .045, point.z - point.tz * trail + point.nz * shift);
+        wake.setXYZ(rowIndex, point.x - point.tx * trail * .33 + point.nx * shift * .86, point.y + .045, point.z - point.tz * trail * .33 + point.nz * shift * .86);
+        wake.setXYZ(rowIndex + 1, point.x - point.tx * trail + point.nx * shift * 1.89, point.y + .045, point.z - point.tz * trail + point.nz * shift * 1.89);
       }
     }
     instances.forEach(mesh => { mesh.instanceMatrix.needsUpdate = true; });
@@ -386,15 +353,15 @@ export function createDuckRiverScene(canvas: HTMLCanvasElement, race: DuckRacePl
   const renderer = createRaceRenderer(canvas, race.swimmers.length <= 96);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.11;
+  renderer.toneMappingExposure = 1.04;
   const scene = new THREE.Scene();
   const palette = riverPalettes[race.layout];
   const expanded = Boolean(race.forks || race.circuit);
   const worldScale = race.distanceMeters ? Math.max(1, course.length / 220) : 1;
   scene.background = new THREE.Color(palette.backdrop);
   scene.fog = new THREE.Fog(palette.backdrop, expanded ? 174 * worldScale : 123, expanded ? 330 * worldScale : 222);
-  scene.add(new THREE.HemisphereLight(0xe2eddf, 0x756a53, 1.47));
-  const sun = new THREE.DirectionalLight(0xffe6c9, 2.58);
+  scene.add(new THREE.HemisphereLight(0xd2e5f5, 0x746957, 1.27));
+  const sun = new THREE.DirectionalLight(0xffedda, 2.72);
   sun.position.set(-35, 73, 23).multiplyScalar(worldScale);
   const reflection = outdoorReflection(renderer, sun.position);
   scene.environment = reflection.texture;
@@ -408,7 +375,7 @@ export function createDuckRiverScene(canvas: HTMLCanvasElement, race: DuckRacePl
   sun.shadow.normalBias = .09;
   scene.add(sun);
   renderer.shadowMap.enabled = race.swimmers.length <= 48;
-  renderer.shadowMap.type = THREE.BasicShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
   const terrain = addDuckLandscape(scene, course, race);

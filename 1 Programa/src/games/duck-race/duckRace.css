@@ -59,7 +59,7 @@
 .duck-race__key--eddy { background: #528aa2; }
 .duck-race__map-options {
   display: grid;
-  grid-template-columns: minmax(150px, 1fr) auto auto auto;
+  grid-template-columns: auto auto minmax(101px, 1fr);
   align-items: end;
   gap: 8px 18px;
   padding: 0 15px 13px;
@@ -169,7 +169,6 @@
   .duck-race__legend { gap: 7px 11px; }
   .duck-race__arena { aspect-ratio: 1.5; }
   .duck-race__map-options { grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; }
-  .duck-race__map-options > .duck-race__map-field { grid-column: 1 / -1; }
   .duck-race__map-metrics { margin-left: 0; }
   .duck-race__follow { width: 100%; max-width: none; margin-left: 0; }
   .duck-race__status { font-size: .75rem; }

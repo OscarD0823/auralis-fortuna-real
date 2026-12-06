@@ -18,7 +18,10 @@ export default defineConfig(async () => ({
     chunkSizeWarningLimit: 650,
     rollupOptions: {
       output: {
-        manualChunks: (id) => id.includes("node_modules/three") ? "three-engine" : undefined,
+        manualChunks: (id) => {
+          if (id.includes("node_modules/three")) return "three-engine";
+          if (id.includes("/src/shared/racing/data/circuitos-")) return "race-circuit-data";
+        },
       },
     },
   },

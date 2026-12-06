@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Download, Globe, RefreshCw, Smartphone } from "lucide-react";
+import { ChevronDown, Download, Globe, RefreshCw, Smartphone } from "lucide-react";
 import { PROJECT_DOWNLOADS, PROJECT_WEBSITE } from "../project";
 import "./webApp.css";
 
@@ -39,7 +39,9 @@ export function WebAppPanel() {
       }).catch(() => { if (!disposed) setNotice("No se pudo preparar el modo sin conexión. Puedes seguir jugando y reintentar al volver a abrir con Internet."); });
     return () => { disposed = true; registration?.removeEventListener("updatefound", found); installing?.removeEventListener("statechange", inspect); };
   }, []);
-  if (isTauri()) return <section className="web-app-panel" aria-label="Usar Auralis Fortuna Real en la web">
+  if (isTauri()) return <details className="content-disclosure">
+    <summary><Globe size={17} /> Versión web <ChevronDown size={16} /></summary>
+    <div className="content-disclosure__body"><section className="web-app-panel" aria-label="Usar Auralis Fortuna Real en la web">
     <div><strong>También puedes usar Auralis Fortuna Real en la web</strong><small>Juega desde el navegador de tu PC o celular.</small></div>
     <div className="web-app-panel__actions">
       <a href={PROJECT_WEBSITE} target="_blank" rel="noopener noreferrer" onClick={event => {
@@ -49,13 +51,16 @@ export function WebAppPanel() {
       }}><Globe size={16} /> Usar versión web</a>
     </div>
     {notice && <p role="alert">{notice}</p>}
-  </section>;
+    </section></div>
+  </details>;
   const install = async () => {
     if (!prompt) { setHelp(value => !value); return; }
     try { await prompt.prompt(); const choice = await prompt.userChoice; setPrompt(null); setNotice(choice.outcome === "accepted" ? "Instalación solicitada al navegador." : "Puedes instalar la web más adelante."); }
     catch { setHelp(true); setPrompt(null); }
   };
-  return <section className="web-app-panel" aria-label="Instalar y descargar Auralis Fortuna Real">
+  return <details className="content-disclosure">
+    <summary><Download size={17} /> Aplicación y descargas {waiting && <small className="web-app-panel__update" role="status">Actualización lista</small>} <ChevronDown size={16} /></summary>
+    <div className="content-disclosure__body"><section className="web-app-panel" aria-label="Instalar y descargar Auralis Fortuna Real">
     <div><strong>{installed ? "Web instalada" : "Juega aquí o instala Auralis Fortuna Real"}</strong><small>Gratis · datos guardados en este navegador · sin sincronización entre equipos</small></div>
     <div className="web-app-panel__actions">
       {!installed && <button type="button" onClick={() => void install()}><Smartphone size={16} /> Instalar web</button>}
@@ -63,8 +68,9 @@ export function WebAppPanel() {
       {import.meta.env.PROD && <a href={`${import.meta.env.BASE_URL}jugar.html`}><RefreshCw size={16} /> Abrir versión actual</a>}
     </div>
     {help && <p>En Edge o Chrome abre el menú y elige «Instalar aplicación». En iPhone/iPad: Safari → Compartir → Añadir a pantalla de inicio. La opción depende del navegador. La voz Daniela High está integrada en Windows; la web utiliza las voces del navegador. El historial web y el de Windows son independientes.</p>}
-    {waiting && <p role="status">Hay una nueva versión web preparada. Cuando termines tu partida, usa «Abrir versión actual».</p>}
+    {waiting && <p>Usa «Abrir versión actual» cuando termines tu partida.</p>}
     {notice && <p role="status">{notice}</p>}
     <a className="web-privacy" href={`${import.meta.env.BASE_URL}privacidad.html`} target="_blank" rel="noopener noreferrer">Privacidad y funcionamiento sin conexión</a>
-  </section>;
+    </section></div>
+  </details>;
 }

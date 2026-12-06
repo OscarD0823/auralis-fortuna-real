@@ -1,0 +1,31 @@
+.circuit-picker {
+  display: grid;
+  grid-template-columns: minmax(9rem, .75fr) minmax(10rem, 1.25fr) auto;
+  align-items: end;
+  align-self: stretch;
+  gap: 5px 10px;
+  min-width: 0;
+}
+.circuit-picker > label { display: grid; gap: 5px; min-width: 0; font-size: .76rem; }
+.circuit-picker[data-seasons] { grid-template-columns: minmax(0, .9fr) minmax(5.75rem, .5fr) minmax(0, 1.4fr) auto; }
+.circuit-picker select {
+  width: 100%; min-height: 38px; max-width: 100%; min-width: 0; padding: 5px 8px;
+  border: 1px solid #6290929c; border-radius: 7px; background: #183239; color: #f4f0de;
+  font: inherit; font-size: .84rem;
+}
+.circuit-picker__random { min-height: 38px; justify-content: center; }
+.circuit-picker__note { grid-column: 1 / -1; font-size: .71rem; font-variant-numeric: tabular-nums; }
+.circuit-picker__note a { color: inherit; text-underline-offset: .14em; }
+
+.kart-configuration .circuit-picker, .marble-circuit-options .circuit-picker { flex: 1 1 100%; }
+.kart-configuration .circuit-picker select { max-width: 100%; }
+.duck-race__map-options .circuit-picker { grid-column: 1 / -1; color: #c6dcbf; }
+
+@media (max-width: 620px) {
+  .circuit-picker, .circuit-picker[data-seasons] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .circuit-picker[data-seasons] .circuit-picker__route { grid-column: 1 / -1; }
+  .circuit-picker__random { grid-column: 1 / -1; justify-self: start; }
+}
+@media (max-width: 375px) {
+  .circuit-picker, .circuit-picker[data-seasons] { grid-template-columns: minmax(0, 1fr); }
+}

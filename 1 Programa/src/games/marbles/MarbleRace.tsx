@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { Camera, ChevronLeft, ChevronRight, Crown, Flag, Gauge, Gem, Play, RefreshCw, Sparkles, Tv, WandSparkles } from "lucide-react";
 import type { DrawMode, GameStanding, MarbleDifficulty, MarbleFinishRule, Participant } from "../../core/types";
 import { fortunaAudio } from "../../shared/audio/audioEngine";
-import { CircuitOptions } from "../../shared/racing/CircuitOptions";
+import { CircuitPicker } from "../../shared/racing/CircuitPicker";
 import { RaceLapIndicator, RaceLapSelect } from "../../shared/racing/RaceLaps";
 import { broadcastShot } from "../../shared/racing/raceView";
 import {
@@ -1374,10 +1374,9 @@ export function MarbleRace({
       </div>
 
       <div className="marble-circuit-options">
-        <label>Circuito<select aria-label="Circuito de Canicas" value={raceSettings.course} disabled={phase !== "ready" || resumedSeed}
-          onChange={event => changeCircuit({ course: event.target.value as MarbleRaceSettings["course"], laps })}>
-          <CircuitOptions /><optgroup label="Fortuna Real"><option value="foundry">Circuito de la Fundición</option></optgroup>
-        </select></label>
+        <CircuitPicker game="canicas" value={raceSettings.course} variant={raceSettings.variant} label="Circuito" accessibleLabel="Circuito de Canicas"
+          disabled={phase !== "ready" || resumedSeed} originalMaps={{ foundry: "Circuito de la Fundición" } as const}
+          onSelect={(course, generate) => changeCircuit({ course, laps }, generate)} />
         <RaceLapSelect value={laps} disabled={phase !== "ready" || resumedSeed} onChange={value => changeCircuit({ ...raceSettings, laps: value })} />
         <button type="button" className="text-button" disabled={phase !== "ready" || resumedSeed} onClick={() => changeCircuit(raceSettings, true)}><RefreshCw size={15} /> Generar variante</button>
         {settings?.variant && <button type="button" className="text-button" disabled={phase !== "ready" || resumedSeed}

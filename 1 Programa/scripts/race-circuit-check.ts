@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { circuitCenterline, circuitIds, circuitOverpass, f1Circuits } from "../src/shared/racing/f1Circuits.ts";
+import { circuitGroups, seasonYears } from "../src/shared/racing/circuitGroups.ts";
+import { circuitCenterline, circuitIds, circuitOverpass, raceCircuits, type CircuitId } from "../src/shared/racing/circuits.ts";
+import { nextCircuitInTour } from "../src/shared/racing/circuitTour.ts";
 import { broadcastShot, slipstreamStrength } from "../src/shared/racing/raceView.ts";
 import { createDuckRiverCourse } from "../src/games/duck-race/duckRiverCourse.ts";
 import { createDuckRaceSeed, duckSwimmerPosition, prepareDuckRace, resizeDuckRaceSeed } from "../src/games/duck-race/duckRaceEngine.ts";
@@ -9,26 +11,81 @@ import { generateMarbleTrack, getMarbleMotion, prepareMarbleRace, validateMarble
 import { createMarbleStandings } from "../src/games/marbles/marbleStandings.ts";
 
 const roster = Array.from({ length: 16 }, (_, index) => ({ id: `p-${index}`, name: `Piloto ${index}`, color: "#cc7839" }));
-const countSeason = (year: number) => circuitIds.filter(id => (f1Circuits[id].years as readonly number[]).includes(year)).length;
-assert.equal(countSeason(2021), 21);
-assert.equal(countSeason(2026), 23);
-assert.deepEqual(f1Circuits.sepang.years, [2026]);
-assert.deepEqual(f1Circuits.sakhir.years, [2021]);
+const seasonCounts = {
+  f1: [21, 22, 22, 24, 24, 23],
+  wec: [5, 6, 7, 8, 8, 8],
+  indy: [13, 15, 15, 16, 16, 17],
+  fe: [9, 11, 11, 10, 10, 11],
+  motogp: [14, 20, 20, 18, 22, 22],
+  dakar: [13, 13, 15, 13, 13, 14],
+};
+for (const [id, counts] of Object.entries(seasonCounts)) {
+  const group = circuitGroups.find(item => item.id === id);
+  const seasons = group?.seasons;
+  assert.ok(seasons, id);
+  assert.deepEqual(seasonYears.map(year => seasons[year].length), counts, id);
+  for (const year of seasonYears) {
+    assert.equal(new Set(seasons[year]).size, seasons[year].length, `${id} ${year}`);
+  }
+  assert.deepEqual(new Set(seasonYears.flatMap(year => seasons[year])), new Set(group.ids), id);
+}
+const f1 = circuitGroups.find(group => group.id === "f1")!.seasons!;
+assert.ok(f1[2022].includes("singapore22") && f1[2023].includes("singapore"));
+assert.ok(f1[2026].includes("sepang") && f1[2025].includes("sakhir"));
+assert.ok(circuitCenterline("singapore22").getLength() > circuitCenterline("singapore").getLength());
+const indy = circuitGroups.find(group => group.id === "indy")!.seasons!;
+assert.ok(indy[2022].includes("belleisle") && indy[2023].includes("detroit"));
+assert.ok(indy[2023].includes("nashvillestreet") && indy[2024].includes("nashville"));
+const formulaE = circuitGroups.find(group => group.id === "fe")!.seasons!;
+assert.ok(formulaE[2021].includes("london21") && formulaE[2022].includes("london22") && formulaE[2023].includes("london23"));
+assert.ok(formulaE[2021].includes("berlinreverse") && !formulaE[2023].includes("berlinreverse"));
 assert.ok(circuitOverpass("suzuka", circuitCenterline("suzuka")) !== undefined);
+assert.deepEqual(new Set(circuitGroups.flatMap(group => group.ids)), new Set(circuitIds));
+assert.equal(new Set(circuitIds.map(id => JSON.stringify(raceCircuits[id].points))).size, circuitIds.length);
+assert.equal(circuitGroups.find(group => group.id === "dakar")?.ids.length, 81);
+assert.ok(circuitCenterline("nur24h").getLength() > circuitCenterline("nurnls").getLength());
+assert.ok(circuitCenterline("nurnls").getLength() > circuitCenterline("nurtrack").getLength());
+assert.ok(circuitCenterline("nurgp").getLength() > circuitCenterline("nursprint").getLength());
+
+const visited = new Set<CircuitId>(["monaco", "lemans"]);
+let last: CircuitId = "lemans";
+while (visited.size < circuitIds.length) {
+  const next: { id: CircuitId; variant: boolean } | undefined = nextCircuitInTour(circuitIds, visited, last, () => .63);
+  assert.ok(next);
+  assert.equal(next.variant, false);
+  assert.ok(!visited.has(next.id));
+  visited.add(next.id);
+  last = next.id;
+}
+const firstGenerated = nextCircuitInTour(circuitIds, visited, last, () => .63)!;
+assert.equal(firstGenerated.variant, true);
+assert.notEqual(firstGenerated.id, last);
 
 for (const id of circuitIds) {
   const track = createKartTrack(id);
   assert.ok(track.length >= 700 && track.samples.every(point => [point.x, point.y, point.z, point.width, point.curve].every(Number.isFinite)), id);
   assert.deepEqual(track.at(0), track.at(track.length), id);
-  const course = createDuckRiverCourse({ seed: `dr6-${id}.r-240-test`, layout: "delta", features: [], bend: 0, circuit: id, distanceMeters: 240 });
+  const course = createDuckRiverCourse({ seed: `dr7-${id}.r-240-4-test`, layout: "delta", features: [], bend: 0, circuit: id, distanceMeters: 240 });
+  assert.ok(course.closed, id);
   assert.ok(Math.abs(course.shortestDistance - 240) < .01, id);
   assert.ok(course.waterSamples.every(point => point.width > 0 && [point.x, point.y, point.z, point.width].every(Number.isFinite)), id);
   const start = course.at(0), finish = course.at(1);
-  assert.ok(Math.hypot(start.x - finish.x, start.z - finish.z) > 3, id);
+  assert.ok(Math.hypot(start.x - finish.x, start.z - finish.z) < .00001, id);
   const marble = generateMarbleTrack(`m6-${id}.r-4-line-check`, "hard");
   assert.ok(validateMarbleTrack(marble).valid, id);
   assert.deepEqual(marble.points[0], marble.points[marble.points.length - 1], id);
   assert.equal(marble.laps, 4);
+}
+
+for (const id of ["nurtrack", "lemans", "singapore22", "romeeur", "belleisle", "dakar2308"] as const) {
+  const duckSettings = { layout: "delta", circuit: id, laps: 2, distanceMeters: 240 } as const;
+  const first = prepareDuckRace(roster, "direct", createDuckRaceSeed(duckSettings));
+  const second = prepareDuckRace(roster, "direct", createDuckRaceSeed(duckSettings));
+  assert.equal(first.circuit, id);
+  const a = createDuckRiverCourse(first), b = createDuckRiverCourse(second);
+  for (const progress of [0, .1, .36, .74, 1]) assert.deepEqual(a.at(progress), b.at(progress), id);
+  assert.deepEqual(generateMarbleTrack(`m6-${id}.r-2-one`).points, generateMarbleTrack(`m6-${id}.r-2-two`).points, id);
+  assert.equal(kartRaceOptions(createKartRaceSeed(id, 2)).course, id);
 }
 
 const fixed = createKartTrack("monaco");
@@ -125,6 +182,6 @@ assert.equal(slipstreamStrength(2.5, 0, 3, 18, 2), 0);
 assert.equal(slipstreamStrength(6, 2.1, 3, 18, 2), 0);
 assert.notEqual(broadcastShot(200).label, broadcastShot(5_500).label);
 assert.equal(broadcastShot(5_500, true).label, broadcastShot(0, true).label);
-console.log(JSON.stringify({ circuits: circuitIds.length, season2021: 21, season2026: 23, variants: true, seededResults: true,
+console.log(JSON.stringify({ circuits: circuitIds.length, seasons: seasonYears, seasonCounts, variants: true, seededResults: true,
   vehicleContact: true, bankContact: true, environmentalContact: true, slipstream: true, broadcastCuts: true,
   multiLapCanicas: true, multiLapPatos: true, kartMistakes: observedMistake }));

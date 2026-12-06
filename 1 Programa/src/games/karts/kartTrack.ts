@@ -1,5 +1,5 @@
 import { CatmullRomCurve3, MathUtils, Vector3 } from "three";
-import { circuitCenterline, circuitOverpass, deformCircuit, f1Circuits, isCircuitId, overpassHeight, type CircuitId } from "../../shared/racing/f1Circuits.ts";
+import { circuitCenterline, circuitOverpass, deformCircuit, isCircuitId, overpassHeight, raceCircuits, type CircuitId } from "../../shared/racing/circuits.ts";
 import type { RaceLaps } from "../../shared/racing/raceView.ts";
 
 export const kartCourses = {
@@ -32,19 +32,19 @@ const guides: Record<keyof typeof kartCourses, readonly (readonly [number, numbe
 };
 
 export const wrapKartDistance = (distance: number, length: number) => ((distance % length) + length) % length;
-export const kartCourseName = (id: KartCourseId) => isCircuitId(id) ? f1Circuits[id].name : kartCourses[id];
+export const kartCourseName = (id: KartCourseId) => isCircuitId(id) ? raceCircuits[id].name : kartCourses[id];
 export const isKartCourse = (value: string): value is KartCourseId => isCircuitId(value) || Object.prototype.hasOwnProperty.call(kartCourses, value);
 
 export function createKartTrack(id: KartCourseId, variant?: string, legacy = false) {
   const real = isCircuitId(id);
-  const terrain = real ? f1Circuits[id].terrain : id === "forest" ? "forest" : "dry";
+  const terrain = real ? raceCircuits[id].terrain : id === "forest" ? "forest" : "dry";
   const original = real ? [] : guides[id];
   const adjusted = deformCircuit(original.map(([x, , z]) => [x, z]), variant);
   const center = real ? circuitCenterline(id, variant)
     : new CatmullRomCurve3(adjusted.map(([x, z], index) => new Vector3(x, original[index][1], z)), true);
   if (!real) center.arcLengthDivisions = 800;
   const rawLength = center.getLength();
-  const length = real ? Math.max(720, Math.round(rawLength * .21)) : rawLength;
+  const length = real ? MathUtils.clamp(Math.round(rawLength * .21), 720, 2600) : rawLength;
   const halfWidth = real ? 6.35 : id === "quarry" ? 9.2 : 8.4;
   const resolution = real ? Math.max(480, Math.ceil(length / 1.6)) : 480;
   const bridge = real ? circuitOverpass(id, center) : undefined;

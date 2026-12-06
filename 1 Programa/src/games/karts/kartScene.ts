@@ -1,6 +1,7 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { createRaceRenderer } from "../../shared/rendering/createRaceRenderer";
-import { createConiferTier, createSurfaceTexture, outdoorReflection, sceneryNoise } from "../../shared/rendering/outdoorMaterials";
+import { createConiferTier, createContactShadowTexture, createSurfaceTexture, outdoorReflection, sceneryNoise } from "../../shared/rendering/outdoorMaterials";
 import { broadcastShot, type RaceView } from "../../shared/racing/raceView";
 import type { Participant } from "../../core/types";
 import type { KartPose } from "./kartEngine";
@@ -177,22 +178,29 @@ function addLandscape(scene: THREE.Scene, track: KartTrack) {
 
 function addRoad(scene: THREE.Scene, track: KartTrack) {
   const width = track.halfWidth;
-  const gravel = createSurfaceTexture("soil");
-  mesh(scene, ribbon(track, -width - 2.7, width + 2.7, -.10), new THREE.MeshStandardMaterial({ color: 0xab967b, map: gravel, bumpMap: gravel, bumpScale: .23, roughness: 1 }));
+  const gravel = createSurfaceTexture("gravel", 1.6);
+  mesh(scene, ribbon(track, -width - 2.7, width + 2.7, -.10), new THREE.MeshStandardMaterial({ color: 0xac9a83, map: gravel, bumpMap: gravel, bumpScale: .16, roughness: 1 }));
   const asphalt = createSurfaceTexture("asphalt");
-  mesh(scene, ribbon(track, -width, width, 0), new THREE.MeshStandardMaterial({ color: 0x5c6060, map: asphalt, bumpMap: asphalt, bumpScale: .042, roughness: .91 }));
-  const edge = material(0xd4ceb4, .88);
+  mesh(scene, ribbon(track, -width, width, 0), new THREE.MeshStandardMaterial({ color: 0x666964, map: asphalt, bumpMap: asphalt, bumpScale: .055, roughness: .85 }));
+  const edge = new THREE.MeshStandardMaterial({ color: 0xddd8c5, map: asphalt, bumpMap: asphalt, bumpScale: .035, roughness: .87 });
   for (const side of [-1, 1]) mesh(scene, ribbon(track, side * width - .12, side * width + .12, .021), edge);
-  const rubber = new THREE.MeshStandardMaterial({ color: 0x292b27, roughness: 1, transparent: true, opacity: .23, depthWrite: false });
+  const rubber = new THREE.MeshStandardMaterial({ color: 0x2b302f, roughness: .94, transparent: true, opacity: .31, depthWrite: false });
+  const streaks: THREE.BufferGeometry[] = [];
   for (let distance = 5; distance < track.length - 12; distance += 13) {
     const bend = track.curvature(distance + 5);
     if (Math.abs(bend) < .022) continue;
     const groove = Math.sign(bend) * (2.7 + sceneryNoise(distance, 41) * 1.9);
     for (const side of [-1, 1]) {
       const lane = groove + side * .78;
-      mesh(scene, ribbon(track, lane - .15, lane + .15, .015, distance, distance + 8.7), rubber);
+      const halfWidth = .10 + sceneryNoise(distance, side, 10) * .13;
+      streaks.push(ribbon(track, lane - halfWidth, lane + halfWidth, .015, distance, distance + 7 + sceneryNoise(distance, side, 11) * 4));
     }
   }
+  if (streaks.length) {
+    const rubberGeometry = mergeGeometries(streaks);
+    if (rubberGeometry) mesh(scene, rubberGeometry, rubber);
+    streaks.forEach(geometry => geometry.dispose());
+  } else rubber.dispose();
   const warm = material(0xac6247);
   const cold = material(0xd7c8b5);
   const curb = box(.74, .09, 1.26);
@@ -331,19 +339,22 @@ function kartBody() {
 }
 
 function addKarts(scene: THREE.Scene, roster: readonly Participant[]) {
-  const tires = material(0x222426, .98);
+  const tires = material(0x222426, .94, 0);
   const tireTexture = createSurfaceTexture("asphalt", 3);
   tires.bumpMap = tireTexture;
   tires.bumpScale = .05;
-  const chassis = new THREE.MeshPhysicalMaterial({ color: 0xf9ece0, roughness: .41, metalness: .18, clearcoat: .38, clearcoatRoughness: .28 });
+  const chassis = new THREE.MeshPhysicalMaterial({ color: 0xf9f4ea, roughness: .34, metalness: .15, clearcoat: .53, clearcoatRoughness: .21 });
   const black = material(0x292d31, .86);
   const steel = material(0xa6a9a3, .59, .55);
+  const enamel = material(0xe1dad0, .44, .16);
   const suit = material(0x41494c, .92);
   const visor = material(0x253b47, .23, .35);
   const exhaust = new THREE.MeshBasicMaterial({ color: 0xfabb5b });
   const shield = new THREE.MeshBasicMaterial({ color: 0xa6dfd3, transparent: true, opacity: .53, depthWrite: false });
-  const rubber = new THREE.CylinderGeometry(.36, .36, .34, 20).rotateZ(Math.PI / 2);
-  const rim = new THREE.CylinderGeometry(.18, .18, .35, 14).rotateZ(Math.PI / 2);
+  const tireProfile = [[.15, -.175], [.29, -.175], [.337, -.163], [.36, -.117], [.36, .117], [.337, .163], [.29, .175], [.15, .175]];
+  const rubber = new THREE.LatheGeometry(tireProfile.map(([radius, axle]) => new THREE.Vector2(radius, axle)), 20).rotateZ(Math.PI / 2);
+  const rim = new THREE.CylinderGeometry(.176, .176, .36, 16).rotateZ(Math.PI / 2);
+  const hub = new THREE.CylinderGeometry(.084, .084, .374, 8).rotateZ(Math.PI / 2);
   const sphere = new THREE.SphereGeometry(1, 14, 9);
   const sidepod = new THREE.CapsuleGeometry(.19, .78, 5, 10).rotateX(Math.PI / 2);
   const bumper = new THREE.CylinderGeometry(.075, .075, 1.82, 10).rotateZ(Math.PI / 2);
@@ -351,6 +362,7 @@ function addKarts(scene: THREE.Scene, roster: readonly Participant[]) {
   const definitions = [
     { geometry: kartBody(), surface: chassis, x: 0, y: .42, z: 0, tint: true },
     { geometry: sphere, surface: chassis, x: 0, y: .57, z: .82, scale: [.45, .18, .50], tint: true },
+    { geometry: sphere, surface: enamel, x: 0, y: .729, z: .91, scale: [.13, .032, .29] },
     { geometry: bumper, surface: black, x: 0, y: .31, z: 1.27 },
     { geometry: bumper, surface: steel, x: 0, y: .36, z: -1.24 },
     { geometry: box(.37, .31, .45), surface: steel, x: .58, y: .68, z: -.75 },
@@ -366,7 +378,9 @@ function addKarts(scene: THREE.Scene, roster: readonly Participant[]) {
       { geometry: sphere, surface: black, x: side * .20, y: .829, z: .48, scale: [.09, .073, .081] },
     ]),
     ...[-.91, .91].flatMap(x => [-.77, .78].flatMap(z => [
-      { geometry: rubber, surface: tires, x, y: .35, z }, { geometry: rim, surface: steel, x, y: .35, z },
+      { geometry: rubber, surface: tires, x, y: .35, z },
+      { geometry: rim, surface: steel, x, y: .35, z },
+      { geometry: hub, surface: black, x, y: .35, z },
     ])),
     { geometry: new THREE.ConeGeometry(.25, 1.18, 10).rotateX(-Math.PI / 2), surface: exhaust, x: -.45, y: .48, z: -1.54, flame: true },
     { geometry: new THREE.TorusGeometry(1.56, .018, 6, 38).rotateX(-Math.PI / 2), surface: shield, x: 0, y: .31, z: 0, shield: true },
@@ -380,8 +394,15 @@ function addKarts(scene: THREE.Scene, roster: readonly Participant[]) {
     scene.add(object);
     return { part, object };
   });
+  const contactShadows = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.4, 3.9).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0x17191e, alphaMap: createContactShadowTexture(),
+      opacity: .57, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }), roster.length);
+  contactShadows.frustumCulled = false;
+  contactShadows.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  scene.add(contactShadows);
   const world = new THREE.Object3D();
   const local = new THREE.Object3D();
+  const ground = new THREE.Object3D();
   const matrix = new THREE.Matrix4();
   const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
   return (track: KartTrack, poses: readonly KartPose[]) => {
@@ -390,6 +411,11 @@ function addKarts(scene: THREE.Scene, roster: readonly Participant[]) {
       world.position.set(point.x, point.y + pose.air + .032, point.z);
       world.rotation.set(0, Math.atan2(point.tx, point.tz) + pose.yaw, pose.roll - pose.sideSpeed * .009);
       world.updateMatrix();
+      ground.position.set(point.x, point.y + .027, point.z);
+      ground.rotation.y = world.rotation.y;
+      ground.scale.setScalar(1 + Math.min(1.4, pose.air) * .16);
+      ground.updateMatrix();
+      contactShadows.setMatrixAt(index, ground.matrix);
       for (const { part, object } of parts) {
         if (("flame" in part && pose.boost <= 0) || ("shield" in part && pose.shield <= 0)) { object.setMatrixAt(index, hidden); continue; }
         local.position.set(part.x, part.y, part.z);
@@ -399,6 +425,7 @@ function addKarts(scene: THREE.Scene, roster: readonly Participant[]) {
         object.setMatrixAt(index, matrix.multiplyMatrices(world.matrix, local.matrix));
       }
     });
+    contactShadows.instanceMatrix.needsUpdate = true;
     for (const { object } of parts) object.instanceMatrix.needsUpdate = true;
   };
 }
@@ -443,7 +470,7 @@ export function createKartScene(canvas: HTMLCanvasElement, track: KartTrack, ros
   const renderer = createRaceRenderer(canvas, roster.length < 80);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.13;
+  renderer.toneMappingExposure = 1.06;
   const scene = new THREE.Scene();
   const forest = track.terrain === "forest";
   const air = forest ? 0xadbfbd : 0xb6c6ce;
@@ -467,7 +494,7 @@ export function createKartScene(canvas: HTMLCanvasElement, track: KartTrack, ros
   scene.add(sun.target);
   Object.assign(sun.shadow.camera, { left: -shadowSpan, right: shadowSpan, top: shadowSpan, bottom: -shadowSpan, near: 20, far: shadowSpan * 3.2 });
   sun.shadow.normalBias = .12;
-  scene.add(sun, new THREE.HemisphereLight(0xd6eaf6, 0x746b55, 1.45));
+  scene.add(sun, new THREE.HemisphereLight(0xd4e8fb, 0x716552, 1.27));
   renderer.shadowMap.enabled = sun.castShadow;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   addLandscape(scene, track);

@@ -32,7 +32,8 @@ assert.ok(!read('src/modules/draw/DrawSetup.tsx').includes('setGame("pinball")')
 assert.ok(!read('src/shared/tutorial/tutorialContent.ts').includes('pinball:'));
 const app = read('src/App.tsx');
 assert.ok(app.indexOf('<AuthorCard />') > app.indexOf('<header className="topbar">'));
-assert.ok(app.indexOf('<AuthorCard />') < app.indexOf('className="fairness-pill results-open"'));
+assert.ok(app.indexOf('<AuthorCard />') > app.indexOf('className="topbar-preferences__body"'));
+assert.ok(app.includes('className="topbar-button results-open"'));
 
 // Execute the actual generated worker with an offline network and isolated caches.
 const listeners = new Map();

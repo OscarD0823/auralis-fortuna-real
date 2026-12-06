@@ -2,7 +2,7 @@ import { ArrowLeft, ArrowRight, ArrowUp, CircleStop, Flag, Gauge, Gift, Grip, Pl
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DrawMode, GameStanding, Participant } from "../../core/types";
 import { fortunaAudio } from "../../shared/audio/audioEngine";
-import { CircuitOptions } from "../../shared/racing/CircuitOptions";
+import { CircuitPicker } from "../../shared/racing/CircuitPicker";
 import { RaceLapIndicator, RaceLapSelect } from "../../shared/racing/RaceLaps";
 import { broadcastShot, type RaceView } from "../../shared/racing/raceView";
 import { createKartCanvas, createKartMinimap, createKartScene } from "./kartScene";
@@ -279,10 +279,8 @@ export function KartRace({ participants, mode, initialSeed, practiceRequested, s
     data-kart-phase={phase} data-kart-circuit={options.course} data-camera-view={view} data-race-laps={options.laps}>
     <section className="kart-main" aria-label="Circuito de karts">
       <div className="kart-configuration">
-        <label>Circuito<select aria-label="Circuito de la carrera" value={options.course} disabled={locked} onChange={event => reset(event.target.value as KartCourseId, options.laps, practice, false)}>
-          <CircuitOptions />
-          <optgroup label="Pistas de Fortuna Real">{Object.entries(kartCourses).map(([id, name]) => <option value={id} key={id}>{name}</option>)}</optgroup>
-        </select></label>
+        <CircuitPicker game="karts" value={options.course} variant={options.variant} label="Circuito" accessibleLabel="Circuito de la carrera"
+          disabled={locked} originalMaps={kartCourses} onSelect={(course, generate) => reset(course, options.laps, practice, generate)} />
         <RaceLapSelect value={options.laps} disabled={locked} onChange={value => reset(options.course, value)} />
         <div className="kart-mode" aria-label="Tipo de carrera">
           <button type="button" aria-pressed={!practice} disabled={locked || startingRoster.length < 2} onClick={() => practice && reset(options.course, options.laps, false)}>Sorteo</button>

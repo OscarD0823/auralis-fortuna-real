@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { createRaceRenderer } from "../../shared/rendering/createRaceRenderer";
-import { createSurfaceTexture, outdoorReflection } from "../../shared/rendering/outdoorMaterials";
+import { createContactShadowTexture, createSurfaceTexture, outdoorReflection } from "../../shared/rendering/outdoorMaterials";
 import { broadcastShot } from "../../shared/racing/raceView";
 import {
   getMarbleMotion,
@@ -340,15 +340,18 @@ const createMarbleSurfaceTexture = () => {
       const latitude = y / (canvas.height - 1) * Math.PI;
       for (let x = 0; x < canvas.width; x += 1) {
         const longitude = x / canvas.width * Math.PI * 2;
-        const distortion = Math.sin(latitude) * (Math.sin(longitude + latitude * 2) * 3.2 + Math.cos(longitude * 3));
-        const strata = latitude * 7.2 + distortion;
-        const vein = Math.sin(strata + .29 * Math.sin(longitude * 7 - latitude * 4));
-        const dust = Math.sin(longitude * 127 + latitude * 95) * Math.sin(longitude * 95 - latitude * 131);
-        const shade = 203 + vein * 14 + Math.max(0, vein) ** 26 * 31 + dust * 5;
+        const envelope = Math.sin(latitude);
+        const tilt = Math.acos(THREE.MathUtils.clamp(Math.cos(latitude) * .83 + envelope * Math.sin(longitude) * .558, -1, 1));
+        const distortion = envelope * (Math.sin(longitude * 2 + latitude * 3) * .76 + Math.cos(longitude * 5 - latitude * 3) * .34);
+        const strata = tilt * 13.6 + distortion;
+        const layer = Math.sin(strata);
+        const vein = (.5 + .5 * Math.cos(strata * 1.93 + 1.4)) ** 11;
+        const inclusion = Math.max(0, Math.sin(longitude * 47 + latitude * 93) * Math.cos(longitude * 23 - latitude * 68)) ** 5;
+        const shade = 214 + layer * 19 + vein * 24 - inclusion * 23 * envelope;
         const index = (y * canvas.width + x) * 4;
         pixels.data[index] = shade;
-        pixels.data[index + 1] = shade;
-        pixels.data[index + 2] = shade;
+        pixels.data[index + 1] = shade - 3;
+        pixels.data[index + 2] = shade - 6 + vein * 4;
         pixels.data[index + 3] = 255;
       }
     }
@@ -357,6 +360,7 @@ const createMarbleSurfaceTexture = () => {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = THREE.RepeatWrapping;
+  texture.anisotropy = 4;
   return texture;
 };
 
@@ -502,9 +506,9 @@ const addTrackBody = (
     vertexColors: true,
     map: deckTexture,
     bumpMap: deckTexture,
-    bumpScale: 0.028,
-    metalness: 0.28,
-    roughness: 0.73,
+    bumpScale: 0.046,
+    metalness: 0.34,
+    roughness: 0.65,
   });
   const laneGeometry = createRibbonGeometry(samples, width, 0.07, 0.1);
   const laneColors: number[] = [];
@@ -1230,8 +1234,8 @@ const addEnvironment = (scene: THREE.Scene, track: MarbleTrack, samples: readonl
   scene.fog = new THREE.FogExp2(yard.backdrop, 0.0046 / Math.sqrt(mapScale));
   addMarbleFoundry(scene, track, samples.map(sample => sample.position), createSurfaceTexture("concrete"));
 
-  scene.add(new THREE.HemisphereLight(0xd9e6e4, 0x665848, 1.13));
-  const key = new THREE.DirectionalLight(track.difficulty === "hard" ? 0xffe1b8 : 0xffe7c9, 2.65);
+  scene.add(new THREE.HemisphereLight(0xd7e5f0, 0x62584d, 1.06));
+  const key = new THREE.DirectionalLight(track.difficulty === "hard" ? 0xffe0ba : 0xffefd7, 2.48);
   key.position.set(-9, 21, 12);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
@@ -1241,7 +1245,7 @@ const addEnvironment = (scene: THREE.Scene, track: MarbleTrack, samples: readonl
   key.shadow.camera.bottom = -15 * mapScale;
   key.shadow.bias = -0.0004;
   scene.add(key);
-  const fill = new THREE.DirectionalLight(0xa9cfe2, 0.62);
+  const fill = new THREE.DirectionalLight(0xb2cfeb, 0.54);
   fill.position.set(10, 10, -12);
   scene.add(fill);
 };
@@ -1407,7 +1411,7 @@ const buildScene = (renderer: THREE.WebGLRenderer, race: PreparedMarbleRace, key
   const closedTrack = Boolean(race.track.closed);
   const trackSpan = Math.max(contentSize.x, contentSize.z);
   const cameraDepthDirection = bayStart.position.z < contentCenter.z ? -1 : 1;
-  const cameraSide = hashText(race.track.seed) % 2 === 0 ? 1 : -1;
+  const cameraSide = closedTrack || hashText(race.track.seed) % 2 === 0 ? 1 : -1;
   const overviewHeight = closedTrack ? Math.max(90, trackSpan * .98) : 19 + race.track.mapScale * 4.2 + Math.max(0, contentSize.y * 0.82);
   const overviewCameraTarget = new THREE.Vector3(contentCenter.x, Math.max(0.2, contentCenter.y * (closedTrack ? 1 : .42)), contentCenter.z);
   const overviewCameraPosition = new THREE.Vector3(
@@ -1485,12 +1489,12 @@ const buildScene = (renderer: THREE.WebGLRenderer, race: PreparedMarbleRace, key
   const sphereDetail = count > 150 ? [9, 6] : count > 100 ? [11, 7] : count > 40 ? [16, 10] : [18, 10];
   const marbleMaterial = new THREE.MeshPhysicalMaterial({
     map: createMarbleSurfaceTexture(),
-    roughness: 0.34,
-    metalness: 0.015,
-    envMapIntensity: 0.72,
-    clearcoat: .48,
-    clearcoatRoughness: .17,
-    specularIntensity: .63,
+    roughness: .29,
+    envMapIntensity: .9,
+    clearcoat: .62,
+    clearcoatRoughness: .21,
+    specularIntensity: .79,
+    ior: 1.49,
   });
   const racers = new THREE.InstancedMesh(new THREE.SphereGeometry(1, sphereDetail[0], sphereDetail[1]), marbleMaterial, count);
   racers.name = "SM_MarbleRacers";
@@ -1504,11 +1508,12 @@ const buildScene = (renderer: THREE.WebGLRenderer, race: PreparedMarbleRace, key
   scene.add(racers);
 
   const racerShadows = new THREE.InstancedMesh(
-    new THREE.CircleGeometry(1, 18),
+    new THREE.PlaneGeometry(2, 2),
     new THREE.MeshBasicMaterial({
-      color: 0x000000,
+      color: 0x111017,
+      alphaMap: createContactShadowTexture(),
       transparent: true,
-      opacity: count > 100 ? 0.2 : 0.3,
+      opacity: count > 100 ? .33 : .47,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -1,

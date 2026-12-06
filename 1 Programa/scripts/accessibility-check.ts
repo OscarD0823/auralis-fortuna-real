@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
-const css = readFileSync(resolve(root, "src/App.css"), "utf8");
+const css = ["src/App.css", "src/interface.css"].map(path => readFileSync(resolve(root, path), "utf8")).join("\n");
 const instructions = readFileSync(resolve(root, "INSTRUCCIONES - LEER PRIMERO.txt"), "utf8");
 const setup = readFileSync(resolve(root, "src/modules/draw/DrawSetup.tsx"), "utf8");
 const marbleRace = readFileSync(resolve(root, "src/games/marbles/MarbleRace.tsx"), "utf8");
@@ -42,7 +42,7 @@ if (!instructions.includes(expectedInstruction)) {
   throw new Error(`Las instrucciones deben contener exactamente: ${expectedInstruction}`);
 }
 
-if (!setup.includes("BETA · supervivencia") || !setup.includes("Practicar conducción")) throw new Error("Faltan los accesos de Patos Retro o de práctica de karts.");
+if (!setup.includes("<span>Patos Retro</span>") || !setup.includes("Practicar conducción")) throw new Error("Faltan los accesos de Patos Retro o de práctica de karts.");
 if (setup.includes("Pinball") || app.includes("<PinballScreen") || app.includes("./games/pinball/")) {
   throw new Error("Pinball debe estar retirado del menú y del renderizado de producción.");
 }
@@ -55,7 +55,7 @@ if (!marbleRace.includes("data-camera-director") || !marbleRace.includes("Direct
 if (!marbleRace.includes("Vista general fija") || !marbleRace.includes("[cameraDirectorEnabled, setCameraDirectorEnabled] = useState(false)")) {
   throw new Error("Canicas debe iniciar con la vista general fija.");
 }
-if (!marbleRace.includes("Posición que decide el resultado") || !setup.includes("¿Qué posición decide?")) {
+if (!marbleRace.includes("Posición que decide el resultado") || !setup.includes('aria-label="Posición de llegada que decide el resultado de Canicas"')) {
   throw new Error("Canicas debe permitir elegir de forma accesible si decide el primero o el último.");
 }
 for (const eventName of ["Pista congelada", "Río", "Tornado"]) {
@@ -105,7 +105,7 @@ for (const modalSource of [guidedTour, demoModal]) {
     throw new Error("Cada guía debe permitir salir con Escape y retener correctamente el foco.");
   }
 }
-if (!app.includes("Ayuda del inicio") || !app.includes("Guía paso a paso")) {
+if (!app.includes("Abrir tutorial del inicio") || !app.includes("Abrir tutorial de este juego")) {
   throw new Error("La ayuda debe permanecer visible tanto en el inicio como dentro de los juegos.");
 }
 

@@ -19,6 +19,7 @@ function tileNoise(x: number, y: number, scale: number, salt: number) {
 const surfaces = {
   asphalt: { base: 171, clouds: 34, grain: 47, grit: 27 },
   soil: { base: 194, clouds: 45, grain: 38, grit: 21 },
+  gravel: { base: 192, clouds: 26, grain: 64, grit: 33 },
   concrete: { base: 204, clouds: 27, grain: 33, grit: 25 },
   steel: { base: 208, clouds: 21, grain: 22, grit: 17 },
 } as const;
@@ -71,6 +72,55 @@ export function createWaterNormalTexture() {
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
   texture.needsUpdate = true;
+  return texture;
+}
+
+export function createContactShadowTexture() {
+  const size = 64;
+  const pixels = new Uint8Array(size * size * 4);
+  for (let row = 0; row < size; row++) for (let column = 0; column < size; column++) {
+    const distance = Math.hypot(2 * (column + .5) / size - 1, 2 * (row + .5) / size - 1);
+    const opacity = 1 - THREE.MathUtils.smoothstep(distance, .22, .99);
+    const offset = (row * size + column) * 4;
+    pixels[offset] = pixels[offset + 1] = pixels[offset + 2] = Math.round(opacity * opacity * 255);
+    pixels[offset + 3] = 255;
+  }
+  const texture = new THREE.DataTexture(pixels, size, size);
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export function createFeatherTexture() {
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const context = canvas.getContext("2d");
+  if (context) {
+    context.fillStyle = "#bfbfbf";
+    context.fillRect(0, 0, size, size);
+    for (let row = -1; row <= 8; row++) for (let column = -1; column <= 8; column++) {
+      const x = column * 16 + (row % 2) * 8;
+      const y = row * 16 + sceneryNoise(column, row, 42) * 3;
+      const shade = 177 + Math.round(sceneryNoise(column, row, 43) * 31);
+      context.fillStyle = `rgb(${shade} ${shade} ${shade})`;
+      context.beginPath();
+      context.moveTo(x - 8, y - 8);
+      context.quadraticCurveTo(x - 7, y + 6, x, y + 11);
+      context.quadraticCurveTo(x + 7, y + 6, x + 8, y - 8);
+      context.fill();
+      context.lineWidth = .75;
+      context.strokeStyle = "#dddddd";
+      context.beginPath();
+      context.moveTo(x, y - 5);
+      context.quadraticCurveTo(x - 1, y + 3, x, y + 8);
+      context.stroke();
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.anisotropy = 4;
   return texture;
 }
 

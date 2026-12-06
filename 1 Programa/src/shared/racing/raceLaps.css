@@ -12,5 +12,4 @@
   display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px 12px; padding: 7px 10px 10px;
   color: #c7dce0; background: linear-gradient(105deg, #12333c, #101e27); border-bottom: 1px solid #4c99a45b;
 }
-.marble-circuit-options > label:first-child { display: grid; gap: 5px; flex: 1 1 180px; min-width: 140px; font-size: .78rem; }
 .marble-circuit-options button { min-height: 38px; }

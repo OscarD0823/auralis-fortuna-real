@@ -24,7 +24,6 @@ export function ParticipantPanel() {
   const [query, setQuery] = useState("");
   useEffect(()=>{try{saveParticipantDraft(localStorage,name,bulkText);}catch{setNotice('No se pudo guardar el borrador. Copia los nombres antes de cerrar.');}},[name,bulkText]);
   const participants = useDrawStore((state) => state.participants);
-  const game = useDrawStore((state) => state.game);
   const addNames = useDrawStore((state) => state.addNames);
   const removeParticipant = useDrawStore((state) => state.removeParticipant);
   const clearParticipants = useDrawStore((state) => state.clearParticipants);
@@ -66,19 +65,7 @@ export function ParticipantPanel() {
   return (
     <section className="panel participant-panel setup-participants">
       <div className="section-heading">
-        <span className="step-number">1</span>
-        <div>
-          <h2>Cargar participantes</h2>
-          <p>
-            {game === "roulette"
-              ? "Agrega una persona por nombre o pega la lista completa"
-              : game === "cards"
-                ? "Cada nombre recibe una carta visible antes de barajar"
-                : game === "marbles"
-                    ? "Cada nombre recibe una canica identificada en la carrera"
-                    : "Cada nombre recibe un pato con una vida"}
-          </p>
-        </div>
+        <h2>Participantes</h2>
         <span className="count-pill">
           <Users size={14} /> {participants.length}/{MAX_PARTICIPANTS}
         </span>
