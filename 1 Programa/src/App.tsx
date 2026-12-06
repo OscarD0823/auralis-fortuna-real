@@ -20,7 +20,6 @@ import {
   Crown,
   Dices,
   Expand,
-  Flag,
   Gamepad2,
   Gem,
   Gift,
