@@ -307,6 +307,22 @@ export function CardGame({
         <span className="card-game-status__count">{assignments.length} cartas</span>
       </div>
 
+      <div className="card-game-controls">
+        {phase === "assigned" ? (
+          <button type="button" className="start-button card-shuffle-button" onClick={gatherAndShuffle} disabled={disabled}>
+            <Shuffle size={19} /> Reunir y barajar
+          </button>
+        ) : phase === "choosing" ? (
+          <div className="card-choice-callout"><Sparkles size={18} /> Toca cualquiera de las cartas para revelar el resultado</div>
+        ) : phase === "revealing" ? (
+          <div className="card-choice-callout is-revealing"><Crown size={18} /> Confirmando participante…</div>
+        ) : (
+          <div className="card-choice-callout is-busy"><Play size={17} /> {copy.title}…</div>
+        )}
+        <small className="card-fairness-note">
+          {commitError ?? `Compromiso ${preparedRound.commitmentId.slice(0, 21)}…: el resultado queda sellado antes de animar; cualquier carta revela la misma ronda.`}
+        </small>
+      </div>
       <div className="card-table">
         <div className="card-table__felt" aria-hidden="true"><Crown size={100} /></div>
         <div className="card-table__rail" aria-hidden="true"><i /><i /><i /><i /></div>
@@ -377,22 +393,6 @@ export function CardGame({
         </div>
       </div>
 
-      <div className="card-game-controls">
-        {phase === "assigned" ? (
-          <button type="button" className="start-button card-shuffle-button" onClick={gatherAndShuffle} disabled={disabled}>
-            <Shuffle size={19} /> Reunir y barajar
-          </button>
-        ) : phase === "choosing" ? (
-          <div className="card-choice-callout"><Sparkles size={18} /> Toca cualquiera de las cartas para revelar el resultado</div>
-        ) : phase === "revealing" ? (
-          <div className="card-choice-callout is-revealing"><Crown size={18} /> Confirmando participante…</div>
-        ) : (
-          <div className="card-choice-callout is-busy"><Play size={17} /> {copy.title}…</div>
-        )}
-        <small className="card-fairness-note">
-          {commitError ?? `Compromiso ${preparedRound.commitmentId.slice(0, 21)}…: el resultado queda sellado antes de animar; cualquier carta revela la misma ronda.`}
-        </small>
-      </div>
     </div>
   );
 }

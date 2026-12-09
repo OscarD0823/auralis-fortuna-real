@@ -1,8 +1,9 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Camera, ChevronLeft, ChevronRight, Crown, Flag, Gauge, Gem, Play, RefreshCw, Sparkles, Tv, WandSparkles } from "lucide-react";
+import { Camera, ChevronDown, ChevronLeft, ChevronRight, Crown, Flag, Gauge, Gem, Play, RefreshCw, Sparkles, Tv, WandSparkles } from "lucide-react";
 import type { DrawMode, GameStanding, MarbleDifficulty, MarbleFinishRule, Participant } from "../../core/types";
 import { fortunaAudio } from "../../shared/audio/audioEngine";
 import { CircuitPicker } from "../../shared/racing/CircuitPicker";
+import { ResponsiveRaceSettings } from "../../shared/racing/ResponsiveRaceSettings";
 import { RaceLapIndicator, RaceLapSelect } from "../../shared/racing/RaceLaps";
 import { broadcastShot } from "../../shared/racing/raceView";
 import {
@@ -780,8 +781,8 @@ const drawRace = (
   }
   const bounds = fallbackCanvas.getBoundingClientRect();
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
-  const width = Math.max(520, bounds.width);
-  const height = Math.max(480, bounds.height);
+  const width = Math.max(1, Math.round(bounds.width));
+  const height = Math.max(1, Math.round(bounds.height));
   if (fallbackCanvas.width !== Math.round(width * ratio) || fallbackCanvas.height !== Math.round(height * ratio)) {
     fallbackCanvas.width = Math.round(width * ratio);
     fallbackCanvas.height = Math.round(height * ratio);
@@ -792,8 +793,8 @@ const drawRace = (
   context.clearRect(0, 0, fallbackCanvas.width, fallbackCanvas.height);
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
 
-  const paddingX = Math.max(54, width * 0.045);
-  const paddingY = Math.max(38, height * 0.04);
+  const paddingX = Math.min(56, width * .14);
+  const paddingY = Math.min(42, height * .14);
   const scale = Math.min((width - paddingX * 2) / 28, (height - paddingY * 2) / 21);
   const scalePoint = (point: { x: number; y: number }) => race.track.closed
     ? { x: width / 2 + (point.x - .5) * 28 * scale, y: height / 2 + (point.y - .5) * 21 * scale }
@@ -1373,181 +1374,78 @@ export function MarbleRace({
         </div>
       </div>
 
-      <div className="marble-circuit-options">
-        <CircuitPicker game="canicas" value={raceSettings.course} variant={raceSettings.variant} label="Circuito" accessibleLabel="Circuito de Canicas"
-          disabled={phase !== "ready" || resumedSeed} originalMaps={{ foundry: "Circuito de la Fundición" } as const}
-          onSelect={(course, generate) => changeCircuit({ course, laps }, generate)} />
-        <RaceLapSelect value={laps} disabled={phase !== "ready" || resumedSeed} onChange={value => changeCircuit({ ...raceSettings, laps: value })} />
-        <button type="button" className="text-button" disabled={phase !== "ready" || resumedSeed} onClick={() => changeCircuit(raceSettings, true)}><RefreshCw size={15} /> Generar variante</button>
-        {settings?.variant && <button type="button" className="text-button" disabled={phase !== "ready" || resumedSeed}
-          onClick={() => changeCircuit({ course: raceSettings.course, laps })}>Restaurar trazado</button>}
-        <RaceLapIndicator lap={currentLap} laps={laps} finished={phase === "finished"} />
-      </div>
-
-      <div className="marble-arena">
-        <div className="marble-canvas-stack">
-          <canvas
-            ref={webglCanvasRef}
-            className={`marble-canvas marble-canvas--webgl ${renderMode === "webgl" ? "is-active" : "is-inactive"}`}
-            aria-hidden={renderMode !== "webgl"}
-            aria-label={renderMode === "webgl" ? `Escenario 3D ${race.track.name}, dificultad ${difficultyLabels[difficulty]}, ${race.track.sections.length} secciones y ${participants.length} canicas` : undefined}
-          />
-          <canvas
-            ref={fallbackCanvasRef}
-            className={`marble-canvas marble-canvas--fallback ${renderMode === "fallback" ? "is-active" : "is-inactive"}`}
-            aria-hidden={renderMode !== "fallback"}
-            aria-label={renderMode === "fallback" ? `Vista compatible 2D de ${race.track.name}, dificultad ${difficultyLabels[difficulty]}, ${race.track.sections.length} secciones y ${participants.length} canicas` : undefined}
-          />
-        </div>
-        <div role="status" aria-live="polite">
-          {phase === "racing" && weatherNotice && (
-            <div className={`marble-weather-notice ${weatherNotice.warning ? "is-warning" : "is-active"}`} data-weather={weatherNotice.type}>
-              <Sparkles size={16} aria-hidden="true" />
-              <div>
-                <strong>{weatherNotice.title}</strong>
-                <span>{weatherNotice.detail}</span>
-              </div>
+      <div className="marble-toolbar">
+        <button type="button" className="start-button marble-start-button" onClick={startRace} disabled={disabled || phase !== "ready"} aria-describedby="marble-race-help">
+          {phase === "racing" ? <><span className="spinner-dot" /> Carrera en curso…</> : phase === "finished" ? <><Flag size={18} /> Carrera finalizada</> : <><Play size={19} fill="currentColor" /> Iniciar carrera</>}
+        </button>
+        <details className="content-disclosure marble-camera-settings">
+          <summary><Camera size={17} /> Cámara <ChevronDown size={16} /></summary>
+          <div className="marble-camera-control">
+            <Camera size={16} aria-hidden="true" />
+            <span><strong>CÁMARA</strong><small>{followedState?.recovering ? "Canica en rescate" : cameraStyle === "broadcast" && cameraTargetId
+              ? broadcastShot(Math.max(0, elapsedRef.current - getMarbleStartDelayMs()), window.matchMedia("(prefers-reduced-motion: reduce)").matches).label
+              : cameraDirectorEnabled ? finishRule === "first" ? "Director estable: sigue al líder" : "Director estable: sigue la última" : cameraTargetId ? `${cameraStyleLabels[cameraStyle]} · seguimiento manual` : "Vista general fija"}</small></span>
+            <div className="marble-camera-control__switcher">
+              <button type="button" onClick={() => stepCameraTarget(-1)} disabled={renderMode === "fallback"} aria-label="Seguir la canica anterior"><ChevronLeft size={15} /></button>
+              <select
+                aria-label="Seguir a un participante desde su canica"
+                value={cameraTargetId ?? ""}
+                onChange={(event) => changeCameraTarget(event.target.value)}
+                disabled={renderMode === "fallback"}
+              >
+                <option value="">Vista general</option>
+                {race.racers.map((racer) => (
+                  <option
+                    key={racer.id}
+                    value={racer.id}
+                    data-recovery-at={racer.recoveryAt < 1 ? racer.recoveryAt.toFixed(3) : "none"}
+                    data-comeback-chance={racer.comebackChance.toFixed(3)}
+                    data-power-target={racer.powerTargetId ?? "none"}
+                  >
+                    {racer.number}. {racer.participant.name}
+                  </option>
+                ))}
+              </select>
+              <button type="button" onClick={() => stepCameraTarget(1)} disabled={renderMode === "fallback"} aria-label="Seguir la canica siguiente"><ChevronRight size={15} /></button>
             </div>
-          )}
-        </div>
-
-        <div className={`marble-render-badge marble-render-badge--${renderMode}`} role="status" aria-live="polite">
-          <span /> {renderMode === "fallback" ? "VISTA COMPATIBLE 2D" : phase === "racing" && cameraTargetId ? "CÁMARA CANICA EN VIVO" : phase === "racing" ? "CARRERA 3D EN VIVO" : "PISTA 3D VALIDADA"}
-        </div>
-
-        <div className="marble-camera-control">
-          <Camera size={16} aria-hidden="true" />
-          <span><strong>CÁMARA</strong><small>{followedState?.recovering ? "Canica en rescate" : cameraStyle === "broadcast" && cameraTargetId
-            ? broadcastShot(Math.max(0, elapsedRef.current - getMarbleStartDelayMs()), window.matchMedia("(prefers-reduced-motion: reduce)").matches).label
-            : cameraDirectorEnabled ? finishRule === "first" ? "Director estable: sigue al líder" : "Director estable: sigue la última" : cameraTargetId ? `${cameraStyleLabels[cameraStyle]} · seguimiento manual` : "Vista general fija"}</small></span>
-          <div className="marble-camera-control__switcher">
-            <button type="button" onClick={() => stepCameraTarget(-1)} disabled={renderMode === "fallback"} aria-label="Seguir la canica anterior"><ChevronLeft size={15} /></button>
-            <select
-              aria-label="Seguir a un participante desde su canica"
-              value={cameraTargetId ?? ""}
-              onChange={(event) => changeCameraTarget(event.target.value)}
-              disabled={renderMode === "fallback"}
-            >
-              <option value="">Vista general</option>
-              {race.racers.map((racer) => (
-                <option
-                  key={racer.id}
-                  value={racer.id}
-                  data-recovery-at={racer.recoveryAt < 1 ? racer.recoveryAt.toFixed(3) : "none"}
-                  data-comeback-chance={racer.comebackChance.toFixed(3)}
-                  data-power-target={racer.powerTargetId ?? "none"}
-                >
-                  {racer.number}. {racer.participant.name}
-                </option>
-              ))}
-            </select>
-            <button type="button" onClick={() => stepCameraTarget(1)} disabled={renderMode === "fallback"} aria-label="Seguir la canica siguiente"><ChevronRight size={15} /></button>
-          </div>
-          <div className="marble-camera-control__actions">
-            <button
-              type="button"
-              className={`marble-camera-control__director ${cameraDirectorEnabled ? "is-active" : ""}`}
-              onClick={toggleCameraDirector}
-              disabled={renderMode === "fallback"}
-              aria-pressed={cameraDirectorEnabled}
-              aria-label={cameraDirectorEnabled ? "Desactivar director automático" : "Activar director automático"}
-            >
-              <Sparkles size={13} /> AUTO
-            </button>
-            <button
-              type="button"
-              className="marble-camera-control__mode"
-              onClick={cycleCameraStyle}
-              disabled={renderMode === "fallback" || !cameraTargetId}
-              aria-label={`Cambiar estilo de cámara. Estilo actual: ${cameraStyleLabels[cameraStyle]}`}
-            >
-              <Camera size={13} /> {cameraStyle === "broadcast" ? "ESTILO" : cameraStyleLabels[cameraStyle]}
-            </button>
-            <button type="button" className={`marble-camera-control__director ${cameraStyle === "broadcast" ? "is-active" : ""}`}
-              onClick={toggleBroadcast} aria-pressed={cameraStyle === "broadcast"} aria-label="Transmisión TV"><Tv size={13} /> TV</button>
-          </div>
-        </div>
-
-        <aside className="marble-live-ranking" aria-label="Clasificación de la carrera">
-          <div className="marble-live-ranking__heading">
-            <span><Gauge size={14} /> {phase === "ready" ? "Participantes listos" : "Clasificación"}</span>
-            <small>{finishRule === "first" ? "PRIMERO DECIDE" : "ÚLTIMO DECIDE"}</small>
-          </div>
-          <div className="marble-live-ranking__list" role="list">
-            {displayedRanking.map((item, index) => {
-              const isAtRisk = mode === "elimination" && item.position === race.racers.length;
-              return (
-                <Fragment key={item.racer.id}>
-                  {omittedRankingCount > 0 && index === displayedRanking.length - 1 && (
-                    <span
-                      className="marble-ranking-omitted"
-                      role="separator"
-                      aria-label={`${omittedRankingCount} posiciones intermedias ocultas`}
-                    >
-                      <i aria-hidden="true" /> {omittedRankingCount} posiciones ocultas <i aria-hidden="true" />
-                    </span>
-                  )}
-                  <span className={isAtRisk ? "is-at-risk" : ""} role="listitem">
-                    <b>{item.position}</b><i style={{ background: item.racer.accent }} />
-                    <strong>{item.racer.participant.name}{item.racer.previousWinner && <Crown size={10} fill="currentColor" aria-label="Ganador anterior" />}</strong>
-                    <small className={`marble-ranking-power marble-ranking-power--${item.activePower ?? item.racer.power ?? "none"}`}>
-                      {item.recovering
-                        ? "Rescate al inicio"
-                        : item.incomingPowerActive && item.racer.incomingPower
-                          ? `Bajo ${powerLabels[item.racer.incomingPower]}`
-                          : item.powerActive && item.racer.power
-                            ? `${item.racer.powerTargetId ? "Lanza" : "Activa"} ${powerLabels[item.racer.power]}`
-                            : item.racer.power
-                              ? `Tiene ${powerLabels[item.racer.power]}`
-                              : "Sin poder"}
-                    </small>
-                    <em>{isAtRisk ? "RIESGO" : item.finished ? "META" : phase === "ready" ? "LISTO" : laps > 1 ? `V. ${item.lap}` : `${Math.round(item.progress * 100)}%`}</em>
-                  </span>
-                </Fragment>
-              );
-            })}
-          </div>
-        </aside>
-
-        <section className={`marble-event-feed ${recentRaceEvents.length ? "has-event" : ""}`} aria-live="polite" aria-atomic="false">
-          <span className="marble-event-feed__label"><WandSparkles size={12} /> Eventos de carrera</span>
-          {recentRaceEvents.length ? (
-            <div className="marble-event-feed__list">
-              {recentRaceEvents.map((event) => (
-                <strong key={event.id} className={`marble-event-feed__event marble-event-feed__event--${event.tone}`}>
-                  {event.title}
-                  <small>{event.detail}</small>
-                </strong>
-              ))}
+            <div className="marble-camera-control__actions">
+              <button
+                type="button"
+                className={`marble-camera-control__director ${cameraDirectorEnabled ? "is-active" : ""}`}
+                onClick={toggleCameraDirector}
+                disabled={renderMode === "fallback"}
+                aria-pressed={cameraDirectorEnabled}
+                aria-label={cameraDirectorEnabled ? "Desactivar director automático" : "Activar director automático"}
+              >
+                <Sparkles size={13} /> AUTO
+              </button>
+              <button
+                type="button"
+                className="marble-camera-control__mode"
+                onClick={cycleCameraStyle}
+                disabled={renderMode === "fallback" || !cameraTargetId}
+                aria-label={`Cambiar estilo de cámara. Estilo actual: ${cameraStyleLabels[cameraStyle]}`}
+              >
+                <Camera size={13} /> {cameraStyle === "broadcast" ? "ESTILO" : cameraStyleLabels[cameraStyle]}
+              </button>
+              <button type="button" className={`marble-camera-control__director ${cameraStyle === "broadcast" ? "is-active" : ""}`}
+                onClick={toggleBroadcast} aria-pressed={cameraStyle === "broadcast"} aria-label="Transmisión TV"><Tv size={13} /> TV</button>
             </div>
-          ) : (
-            <strong className="marble-event-feed__empty">Los eventos aparecerán durante la carrera</strong>
-          )}
-        </section>
+          </div>
+        </details>
+      </div>
 
-        <div className="marble-map-hud">
-          <span>MAPA ACTUAL</span>
-          <strong>{race.track.name}</strong>
-          <span>{marbleLayoutLabels[race.track.layout].name}</span>
-          <div><small>{difficultyLabels[difficulty]}</small><small>{race.track.lengthMeters} m de recorrido</small><small>{marbleTrackWidthMeters(race.track).toFixed(1)} m de ancho</small><small>{race.track.obstacles.length} obstáculos</small></div>
+      <ResponsiveRaceSettings label="Circuito y dificultad">
+        <div className="marble-circuit-options">
+          <CircuitPicker game="canicas" value={raceSettings.course} variant={raceSettings.variant} label="Circuito" accessibleLabel="Circuito de Canicas"
+            disabled={phase !== "ready" || resumedSeed} originalMaps={{ foundry: "Circuito de la Fundición" } as const}
+            onSelect={(course, generate) => changeCircuit({ course, laps }, generate)} />
+          <RaceLapSelect value={laps} disabled={phase !== "ready" || resumedSeed} onChange={value => changeCircuit({ ...raceSettings, laps: value })} />
+          <button type="button" className="text-button" disabled={phase !== "ready" || resumedSeed} onClick={() => changeCircuit(raceSettings, true)}><RefreshCw size={15} /> Generar variante</button>
+          {settings?.variant && <button type="button" className="text-button" disabled={phase !== "ready" || resumedSeed}
+            onClick={() => changeCircuit({ course: raceSettings.course, laps })}>Restaurar trazado</button>}
+          <RaceLapIndicator lap={currentLap} laps={laps} finished={phase === "finished"} />
         </div>
-      </div>
-
-      <div className="marble-power-quick-legend" aria-label="Poderes y eventos disponibles en esta dificultad">
-        <span><WandSparkles size={13} /> Poderes y eventos</span>
-        {race.track.powerZones.map((zone) => zone.power).filter((power, index, powers) => powers.indexOf(power) === index).map((power) => (
-          <small className={`marble-power-quick marble-power-quick--${power}`} key={power} title={powerDescriptions[power]} aria-label={`${powerLabels[power]}: ${powerDescriptions[power]}`}>
-            <i /> {powerLabels[power]}
-          </small>
-        ))}
-        {race.track.events.map((event) => event.type).filter((event, index, events) => events.indexOf(event) === index).map((event) => (
-          <small className={`marble-power-quick marble-power-quick--event-${event}`} key={`event-${event}`}>
-            <i /> {trackEventLabels[event]}
-          </small>
-        ))}
-      </div>
-
-      <div className="marble-controls">
         <div className="marble-preflight-options">
           <div className="marble-difficulty-switch" role="radiogroup" aria-label="Dificultad de la pista">
             <span>Dificultad</span>
@@ -1582,10 +1480,121 @@ export function MarbleRace({
             ))}
           </div>
         </div>
-        <button type="button" className="start-button marble-start-button" onClick={startRace} disabled={disabled || phase !== "ready"} aria-describedby="marble-race-help">
-          {phase === "racing" ? <><span className="spinner-dot" /> Carrera en curso…</> : phase === "finished" ? <><Flag size={18} /> Carrera finalizada</> : <><Play size={19} fill="currentColor" /> Iniciar carrera</>}
-        </button>
+      </ResponsiveRaceSettings>
+
+      <div className="marble-scene">
+        <div className="marble-arena">
+          <div className="marble-canvas-stack">
+            <canvas
+              ref={webglCanvasRef}
+              className={`marble-canvas marble-canvas--webgl ${renderMode === "webgl" ? "is-active" : "is-inactive"}`}
+              aria-hidden={renderMode !== "webgl"}
+              aria-label={renderMode === "webgl" ? `Escenario 3D ${race.track.name}, dificultad ${difficultyLabels[difficulty]}, ${race.track.sections.length} secciones y ${participants.length} canicas` : undefined}
+            />
+            <canvas
+              ref={fallbackCanvasRef}
+              className={`marble-canvas marble-canvas--fallback ${renderMode === "fallback" ? "is-active" : "is-inactive"}`}
+              aria-hidden={renderMode !== "fallback"}
+              aria-label={renderMode === "fallback" ? `Vista compatible 2D de ${race.track.name}, dificultad ${difficultyLabels[difficulty]}, ${race.track.sections.length} secciones y ${participants.length} canicas` : undefined}
+            />
+          </div>
+          <div role="status" aria-live="polite">
+            {phase === "racing" && weatherNotice && (
+              <div className={`marble-weather-notice ${weatherNotice.warning ? "is-warning" : "is-active"}`} data-weather={weatherNotice.type}>
+                <Sparkles size={16} aria-hidden="true" />
+                <div>
+                  <strong>{weatherNotice.title}</strong>
+                  <span>{weatherNotice.detail}</span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className={`marble-render-badge marble-render-badge--${renderMode}`} role="status" aria-live="polite">
+            <span /> {renderMode === "fallback" ? "VISTA COMPATIBLE 2D" : phase === "racing" && cameraTargetId ? "CÁMARA CANICA EN VIVO" : phase === "racing" ? "CARRERA 3D EN VIVO" : "PISTA 3D VALIDADA"}
+          </div>
+
+          <div className="marble-map-hud">
+            <span>MAPA ACTUAL</span>
+            <strong>{race.track.name}</strong>
+            <span>{marbleLayoutLabels[race.track.layout].name}</span>
+            <div><small>{difficultyLabels[difficulty]}</small><small>{race.track.lengthMeters} m de recorrido</small><small>{marbleTrackWidthMeters(race.track).toFixed(1)} m de ancho</small><small>{race.track.obstacles.length} obstáculos</small></div>
+          </div>
+        </div>
+        <div className="marble-spectator">
+          <aside className="marble-live-ranking" aria-label="Clasificación de la carrera">
+            <div className="marble-live-ranking__heading">
+              <span><Gauge size={14} /> {phase === "ready" ? "Participantes listos" : "Clasificación"}</span>
+              <small>{finishRule === "first" ? "PRIMERO DECIDE" : "ÚLTIMO DECIDE"}</small>
+            </div>
+            <div className="marble-live-ranking__list" role="list">
+              {displayedRanking.map((item, index) => {
+                const isAtRisk = mode === "elimination" && item.position === race.racers.length;
+                return (
+                  <Fragment key={item.racer.id}>
+                    {omittedRankingCount > 0 && index === displayedRanking.length - 1 && (
+                      <span
+                        className="marble-ranking-omitted"
+                        role="separator"
+                        aria-label={`${omittedRankingCount} posiciones intermedias ocultas`}
+                      >
+                        <i aria-hidden="true" /> {omittedRankingCount} posiciones ocultas <i aria-hidden="true" />
+                      </span>
+                    )}
+                    <span className={isAtRisk ? "is-at-risk" : ""} role="listitem">
+                      <b>{item.position}</b><i style={{ background: item.racer.accent }} />
+                      <strong>{item.racer.participant.name}{item.racer.previousWinner && <Crown size={10} fill="currentColor" aria-label="Ganador anterior" />}</strong>
+                      <small className={`marble-ranking-power marble-ranking-power--${item.activePower ?? item.racer.power ?? "none"}`}>
+                        {item.recovering
+                          ? "Rescate al inicio"
+                          : item.incomingPowerActive && item.racer.incomingPower
+                            ? `Bajo ${powerLabels[item.racer.incomingPower]}`
+                            : item.powerActive && item.racer.power
+                              ? `${item.racer.powerTargetId ? "Lanza" : "Activa"} ${powerLabels[item.racer.power]}`
+                              : item.racer.power
+                                ? `Tiene ${powerLabels[item.racer.power]}`
+                                : "Sin poder"}
+                      </small>
+                      <em>{isAtRisk ? "RIESGO" : item.finished ? "META" : phase === "ready" ? "LISTO" : laps > 1 ? `V. ${item.lap}` : `${Math.round(item.progress * 100)}%`}</em>
+                    </span>
+                  </Fragment>
+                );
+              })}
+            </div>
+          </aside>
+
+          <section className={`marble-event-feed ${recentRaceEvents.length ? "has-event" : ""}`} aria-live="polite" aria-atomic="false">
+            <span className="marble-event-feed__label"><WandSparkles size={12} /> Eventos de carrera</span>
+            {recentRaceEvents.length ? (
+              <div className="marble-event-feed__list">
+                {recentRaceEvents.map((event) => (
+                  <strong key={event.id} className={`marble-event-feed__event marble-event-feed__event--${event.tone}`}>
+                    {event.title}
+                    <small>{event.detail}</small>
+                  </strong>
+                ))}
+              </div>
+            ) : (
+              <strong className="marble-event-feed__empty">Los eventos aparecerán durante la carrera</strong>
+            )}
+          </section>
+        </div>
       </div>
+
+      <div className="marble-power-quick-legend" aria-label="Poderes y eventos disponibles en esta dificultad">
+        <span><WandSparkles size={13} /> Poderes y eventos</span>
+        {race.track.powerZones.map((zone) => zone.power).filter((power, index, powers) => powers.indexOf(power) === index).map((power) => (
+          <small className={`marble-power-quick marble-power-quick--${power}`} key={power} title={powerDescriptions[power]} aria-label={`${powerLabels[power]}: ${powerDescriptions[power]}`}>
+            <i /> {powerLabels[power]}
+          </small>
+        ))}
+        {race.track.events.map((event) => event.type).filter((event, index, events) => events.indexOf(event) === index).map((event) => (
+          <small className={`marble-power-quick marble-power-quick--event-${event}`} key={`event-${event}`}>
+            <i /> {trackEventLabels[event]}
+          </small>
+        ))}
+      </div>
+
       <small id="marble-race-help" className="marble-generation-note"><Sparkles size={11} /> {commitError ?? (resumedSeed ? "Ronda recuperada: mapa y dificultad quedan bloqueados para conservar el compromiso." : "Mapa validado; puedes cambiar dificultad o generar otro antes de iniciar.")}</small>
     </div>
   );

@@ -3,6 +3,7 @@ import { Bird, ChevronDown, Clock3, Flag, Play, RefreshCw, RotateCcw, Tv, Waves 
 import type { DrawMode, GameStanding, Participant } from "../../core/types";
 import { fortunaAudio } from "../../shared/audio/audioEngine";
 import { CircuitPicker } from "../../shared/racing/CircuitPicker";
+import { ResponsiveRaceSettings } from "../../shared/racing/ResponsiveRaceSettings";
 import { RaceLapIndicator, RaceLapSelect } from "../../shared/racing/RaceLaps";
 import { raceCircuits, isCircuitId } from "../../shared/racing/circuits";
 import { broadcastShot, type RaceView } from "../../shared/racing/raceView";
@@ -252,39 +253,62 @@ export function DuckRace({ participants, mode, initialSeed, settings, onSettings
           <span className="duck-race__timing"><RaceLapIndicator lap={leadLap} laps={laps} finished={phase === "finished"} />
             <span className="duck-race__clock" aria-label="Tiempo transcurrido">{(elapsed / 1000).toFixed(1)} s</span></span>
         </header>
-        <form className="duck-race__map-options" aria-label="Configurar recorrido" onSubmit={event => {
-          event.preventDefault();
-          if (validDistance && pendingDistance) changeRiver(selection, false);
-        }}>
-          <CircuitPicker<DuckRiverLayout> game="patos" value={race.circuit ?? race.layout} variant={race.variant}
-            label="Mapa del río" accessibleLabel="Elegir mapa del río" disabled={mapLocked} originalMaps={duckRiverNames}
-            onSelect={(value, generate) => changeRiver(isCircuitId(value)
-              ? { layout: race.layout, circuit: value, laps, procedural: generate } : { layout: value, laps }, true)} />
-          <RaceLapSelect value={laps} disabled={mapLocked} onChange={value => changeRiver({ ...selection, laps: value }, false)} />
-          <div className="duck-race__distance-controls">
-            <label className="duck-race__map-field">
-              <span>Longitud del recorrido</span>
-              <span className="duck-race__distance-entry">
-                <input type="number" min={duckDistanceRange.min} max={duckDistanceRange.max} step={1} required
-                  value={distanceInput} disabled={mapLocked} aria-invalid={!mapLocked && !validDistance || undefined}
-                  aria-describedby="duck-race-distance-hint" onChange={event => setDistanceInput(event.target.value)} />
-                <small aria-hidden="true">m</small>
-              </span>
-            </label>
-            <button type="submit" className="text-button duck-race__apply-distance" disabled={!pendingDistance || !validDistance}>Aplicar</button>
-          </div>
-          <div className="duck-race__estimate">
-            <span>{phase === "finished" ? "Duración de la carrera" : "Duración estimada"}</span>
-            <output><Clock3 size={16} aria-hidden="true" />{phase === "finished" ? formatRaceTime(Math.round(elapsed / 100) / 10) : `≈ ${estimatedTime}`}</output>
-          </div>
-          <small id="duck-race-distance-hint" className="duck-race__map-note">
-            {resumedRace ? "Ronda recuperada con el recorrido fijado al iniciar."
-              : mapLocked ? "Recorrido fijado para esta carrera."
-              : !validDistance ? `Introduce un número entero entre ${duckDistanceRange.min} y ${duckDistanceRange.max} m.`
-                : pendingDistance ? "Aplica la longitud para ver el río adaptado y comenzar."
-                  : `De ${duckDistanceRange.min} a ${duckDistanceRange.max} m por la ruta más corta.`}
-          </small>
-        </form>
+        <div className="duck-race__actions">
+          <button type="button" className="start-button duck-race__start" disabled={phase !== "ready" || pendingDistance} onClick={startRace}>
+            <Play size={17} fill="currentColor" /> {phase === "ready" ? (resumedRace ? "Reanudar carrera" : "Iniciar carrera")
+              : phase === "racing" ? "Carrera en curso" : "Carrera finalizada"}
+          </button>
+          <select className="duck-race__follow" aria-label="Cámara de Patos" value={view} onChange={event => {
+            viewRef.current = event.target.value as RaceView;
+            setView(viewRef.current);
+            paint(elapsedRef.current);
+          }}>
+            <option value="overview">Mapa completo</option><option value="follow">Seguir de cerca</option><option value="broadcast">Transmisión TV</option>
+          </select>
+          <select className="duck-race__follow" aria-label="Seguir un pato" value={followedId} onChange={(event) => {
+            followedRef.current = event.target.value;
+            setFollowedId(followedRef.current);
+            paint(elapsedRef.current);
+          }}>
+            <option value="">Todos los patos</option>
+            {race.swimmers.map(swimmer => <option key={swimmer.participant.id} value={swimmer.participant.id}>#{swimmer.number} {swimmer.participant.name}</option>)}
+          </select>
+        </div>
+        <ResponsiveRaceSettings label="Recorrido y vueltas">
+          <form className="duck-race__map-options" aria-label="Configurar recorrido" onSubmit={event => {
+            event.preventDefault();
+            if (validDistance && pendingDistance) changeRiver(selection, false);
+          }}>
+            <CircuitPicker<DuckRiverLayout> game="patos" value={race.circuit ?? race.layout} variant={race.variant}
+              label="Mapa del río" accessibleLabel="Elegir mapa del río" disabled={mapLocked} originalMaps={duckRiverNames}
+              onSelect={(value, generate) => changeRiver(isCircuitId(value)
+                ? { layout: race.layout, circuit: value, laps, procedural: generate } : { layout: value, laps }, true)} />
+            <RaceLapSelect value={laps} disabled={mapLocked} onChange={value => changeRiver({ ...selection, laps: value }, false)} />
+            <div className="duck-race__distance-controls">
+              <label className="duck-race__map-field">
+                <span>Longitud del recorrido</span>
+                <span className="duck-race__distance-entry">
+                  <input type="number" min={duckDistanceRange.min} max={duckDistanceRange.max} step={1} required
+                    value={distanceInput} disabled={mapLocked} aria-invalid={!mapLocked && !validDistance || undefined}
+                    aria-describedby="duck-race-distance-hint" onChange={event => setDistanceInput(event.target.value)} />
+                  <small aria-hidden="true">m</small>
+                </span>
+              </label>
+              <button type="submit" className="text-button duck-race__apply-distance" disabled={!pendingDistance || !validDistance}>Aplicar</button>
+            </div>
+            <div className="duck-race__estimate">
+              <span>{phase === "finished" ? "Duración de la carrera" : "Duración estimada"}</span>
+              <output><Clock3 size={16} aria-hidden="true" />{phase === "finished" ? formatRaceTime(Math.round(elapsed / 100) / 10) : `≈ ${estimatedTime}`}</output>
+            </div>
+            <small id="duck-race-distance-hint" className="duck-race__map-note">
+              {resumedRace ? "Ronda recuperada con el recorrido fijado al iniciar."
+                : mapLocked ? "Recorrido fijado para esta carrera."
+                : !validDistance ? `Introduce un número entero entre ${duckDistanceRange.min} y ${duckDistanceRange.max} m.`
+                  : pendingDistance ? "Aplica la longitud para ver el río adaptado y comenzar."
+                    : `De ${duckDistanceRange.min} a ${duckDistanceRange.max} m por la ruta más corta.`}
+            </small>
+          </form>
+        </ResponsiveRaceSettings>
         <div className="duck-race__arena" ref={arenaRef} role="img" aria-label={`${mapName}, con salida, meta, corrientes y obstáculos${race.forks ? " en distintos brazos del río" : ""}. Vista ${renderMode === "3d" ? "3D" : "2D"}.`}>
           <canvas ref={webglRef} className={renderMode === "3d" ? "is-active" : ""} aria-hidden="true" />
           <canvas ref={fallbackRef} width={DUCK_RIVER_WIDTH} height={DUCK_RIVER_HEIGHT} className={renderMode === "2d" ? "is-active" : ""} aria-hidden="true" />
@@ -307,30 +331,9 @@ export function DuckRace({ participants, mode, initialSeed, settings, onSettings
           </button>
           {race.variant && <button type="button" className="text-button" disabled={mapLocked}
             onClick={() => changeRiver({ ...selection, procedural: false }, true)}>Restaurar trazado</button>}
-          <select className="duck-race__follow" aria-label="Cámara de Patos" value={view} onChange={event => {
-            viewRef.current = event.target.value as RaceView;
-            setView(viewRef.current);
-            paint(elapsedRef.current);
-          }}>
-            <option value="overview">Mapa completo</option><option value="follow">Seguir de cerca</option><option value="broadcast">Transmisión TV</option>
-          </select>
           {view === "broadcast" && <span className="duck-race__shot"><Tv size={15} /> {broadcastShot(elapsed, reducedMotionRef.current).label}</span>}
           <span className="duck-race__map-metrics">{longerRoute > appliedDistance ? `${appliedDistance}–${longerRoute}` : appliedDistance} m{laps > 1 ? ` por vuelta · ${appliedDistance * laps} m mínimo total` : ""} · {race.forks ? `${race.forks.length} bifurcaciones` : `${rapids} ${rapids === 1 ? "salto" : "saltos"}`} · {renderMode === "3d" ? "3D" : "2D"}</span>
-        </div>
-        <div className="duck-race__actions">
-          <button type="button" className="start-button duck-race__start" disabled={phase !== "ready" || pendingDistance} onClick={startRace}>
-            <Play size={17} fill="currentColor" /> {phase === "ready" ? (resumedRace ? "Reanudar carrera" : "Iniciar carrera")
-              : phase === "racing" ? "Carrera en curso" : "Carrera finalizada"}
-          </button>
-          <span><Flag size={16} /> {mode === "direct" ? "Gana el primero en llegar" : "Sale el último de la clasificación"}</span>
-          <select className="duck-race__follow" aria-label="Seguir un pato" value={followedId} onChange={(event) => {
-            followedRef.current = event.target.value;
-            setFollowedId(followedRef.current);
-            paint(elapsedRef.current);
-          }}>
-            <option value="">Todos los patos</option>
-            {race.swimmers.map(swimmer => <option key={swimmer.participant.id} value={swimmer.participant.id}>#{swimmer.number} {swimmer.participant.name}</option>)}
-          </select>
+          <span className="duck-race__finish-rule"><Flag size={16} /> {mode === "direct" ? "Gana el primero en llegar" : "Sale el último de la clasificación"}</span>
         </div>
         {error && <div className="duck-race__error" role="alert">{error}{phase === "finished" && <button type="button" className="text-button" onClick={finishRace}>Guardar resultado</button>}</div>}
       </section>

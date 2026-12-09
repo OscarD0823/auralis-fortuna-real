@@ -1,3 +1,7 @@
+:is(.marble-circuit-options, .kart-configuration, .duck-race__map-options) {
+  container: circuit-fields / inline-size;
+}
+
 .circuit-picker {
   display: grid;
   grid-template-columns: minmax(9rem, .75fr) minmax(10rem, 1.25fr) auto;
@@ -21,11 +25,11 @@
 .kart-configuration .circuit-picker select { max-width: 100%; }
 .duck-race__map-options .circuit-picker { grid-column: 1 / -1; color: #c6dcbf; }
 
-@media (max-width: 620px) {
+@container circuit-fields (max-width: 36rem) {
   .circuit-picker, .circuit-picker[data-seasons] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .circuit-picker[data-seasons] .circuit-picker__route { grid-column: 1 / -1; }
   .circuit-picker__random { grid-column: 1 / -1; justify-self: start; }
 }
-@media (max-width: 375px) {
+@container circuit-fields (max-width: 15rem) {
   .circuit-picker, .circuit-picker[data-seasons] { grid-template-columns: minmax(0, 1fr); }
 }

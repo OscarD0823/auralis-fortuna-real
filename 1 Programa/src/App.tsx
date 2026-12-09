@@ -3,6 +3,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -42,6 +43,7 @@ import {
 } from "lucide-react";
 import "./App.css";
 import "./interface.css";
+import "./responsive.css";
 import type {
   DrawMode,
   GameId,
@@ -164,6 +166,9 @@ function App() {
   }, [neutralMode]);
   const [showSplash, setShowSplash] = useState(true);
   const [screen, setScreen] = useState<ActiveScreen>("setup");
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [screen]);
   const [cardRoundKey, setCardRoundKey] = useState(0);
   const [raceRoundKey, setRaceRoundKey] = useState(0);
   const [duckRaceSettings, setDuckRaceSettings] = useState(defaultDuckRaceSettings);
@@ -977,17 +982,17 @@ function SetupScreen({
         <ParticipantPanel />
         <div className="setup-right-column">
           <DrawSetup onOpenDemo={onOpenDemo} onKartPractice={onKartPractice} />
-          <div className="setup-launch-bar">
-            <div className="setup-launch-copy">
-              <span id="setup-next-step" role="status">{remaining ?? `${eligibleCount} de ${participantCount} participantes habilitados`}</span>
-              {!remaining && mode === "elimination" && <small>Duración mínima estimada: {estimatedDuration}</small>}
-            </div>
-            <button type="button" className="start-button setup-start-button setup-hero-start" data-tour="start-draw"
-              onClick={onStart} disabled={remaining !== null} aria-describedby="setup-next-step">
-              <Play size={17} fill="currentColor" /> {gameChosen ? `Entrar a ${selectedGuide.title}` : "Entrar al juego"}
-            </button>
-          </div>
         </div>
+      </div>
+      <div className="setup-launch-bar">
+        <div className="setup-launch-copy">
+          <span id="setup-next-step" role="status">{remaining ?? `${eligibleCount} de ${participantCount} participantes habilitados`}</span>
+          {!remaining && mode === "elimination" && <small>Duración mínima estimada: {estimatedDuration}</small>}
+        </div>
+        <button type="button" className="start-button setup-start-button setup-hero-start" data-tour="start-draw"
+          onClick={onStart} disabled={remaining !== null} aria-describedby="setup-next-step">
+          <Play size={17} fill="currentColor" /> {gameChosen ? `Entrar a ${selectedGuide.title}` : "Entrar al juego"}
+        </button>
       </div>
       <div className="setup-extras">
         <details className="content-disclosure">
@@ -1053,6 +1058,56 @@ function RouletteScreen({
 
   return (
     <section className="casino-workspace">
+      <section className="casino-stage-column">
+        <div className="stage-heading casino-stage-heading">
+          <div>
+            <span className="eyebrow">{modeLabels[mode]} · RONDA {roundNumber}</span>
+            <h1>{neutral ? "Rueda de nombres" : "Ruleta"}</h1>
+          </div>
+          <div className="live-badge"><span /> {isSpinning ? "PELOTA EN JUEGO" : "GIRO DE ESPERA"}</div>
+        </div>
+
+        <div className="casino-controls">
+          <button
+            className={`start-button casino-spin-button ${isSpinning ? "is-spinning" : ""}`}
+            type="button"
+            onClick={onSpin}
+            disabled={cannotSpin}
+          >
+            {isSpinning ? (
+              <><span className="spinner-dot" /> La pelota está girando…</>
+            ) : sessionWinner ? (
+              <><Trophy size={21} /> Sorteo finalizado</>
+            ) : selectableCount === 0 ? (
+              <>No hay casillas habilitadas</>
+            ) : (
+              <><Play size={20} fill="currentColor" /> Lanzar pelota</>
+            )}
+          </button>
+          <button className="text-button" type="button" onClick={onRestart} disabled={isSpinning || restartDisabled}>
+            <RotateCcw size={15} /> Reiniciar ronda con los habilitados
+          </button>
+        </div>
+        <div className="roulette-stage casino-stage">
+          <div className="stage-glow stage-glow--one" />
+          <div className="stage-glow stage-glow--two" />
+          <div className="wheel-entry-count"><strong>{entries.length}</strong> casillas visibles</div>
+          <RouletteWheel
+            entries={entries}
+            spinRequest={spinRequest}
+            isSpinning={isSpinning}
+            onSpinEnd={onSpinEnd}
+          />
+          <div className="wheel-caption">
+            <Sparkles size={16} />
+            {entries.length > 32
+              ? "Cada número corresponde al nombre visible en la lista lateral"
+              : "Cada casilla muestra su número y el nombre correspondiente"}
+          </div>
+        </div>
+
+      </section>
+
       <aside className="panel casino-roster-panel">
         <div className="panel-title panel-title--spread">
           <span><Users size={18} /> Participantes</span>
@@ -1092,56 +1147,6 @@ function RouletteScreen({
           <span><i className="odd-dot" /> Impares</span>
         </div>
       </aside>
-
-      <section className="casino-stage-column">
-        <div className="stage-heading casino-stage-heading">
-          <div>
-            <span className="eyebrow">{modeLabels[mode]} · RONDA {roundNumber}</span>
-            <h1>{neutral ? "Rueda de nombres" : "Ruleta"}</h1>
-          </div>
-          <div className="live-badge"><span /> {isSpinning ? "PELOTA EN JUEGO" : "GIRO DE ESPERA"}</div>
-        </div>
-
-        <div className="roulette-stage casino-stage">
-          <div className="stage-glow stage-glow--one" />
-          <div className="stage-glow stage-glow--two" />
-          <div className="wheel-entry-count"><strong>{entries.length}</strong> casillas visibles</div>
-          <RouletteWheel
-            entries={entries}
-            spinRequest={spinRequest}
-            isSpinning={isSpinning}
-            onSpinEnd={onSpinEnd}
-          />
-          <div className="wheel-caption">
-            <Sparkles size={16} />
-            {entries.length > 32
-              ? "Cada número corresponde al nombre visible en la lista lateral"
-              : "Cada casilla muestra su número y el nombre correspondiente"}
-          </div>
-        </div>
-
-        <div className="casino-controls">
-          <button
-            className={`start-button casino-spin-button ${isSpinning ? "is-spinning" : ""}`}
-            type="button"
-            onClick={onSpin}
-            disabled={cannotSpin}
-          >
-            {isSpinning ? (
-              <><span className="spinner-dot" /> La pelota está girando…</>
-            ) : sessionWinner ? (
-              <><Trophy size={21} /> Sorteo finalizado</>
-            ) : selectableCount === 0 ? (
-              <>No hay casillas habilitadas</>
-            ) : (
-              <><Play size={20} fill="currentColor" /> Lanzar pelota</>
-            )}
-          </button>
-          <button className="text-button" type="button" onClick={onRestart} disabled={isSpinning || restartDisabled}>
-            <RotateCcw size={15} /> Reiniciar ronda con los habilitados
-          </button>
-        </div>
-      </section>
 
       <aside className="casino-info-column">
         <section className="panel casino-mode-card">
@@ -1266,6 +1271,34 @@ function CardsScreen({
 
   return (
     <section className="cards-workspace">
+      <section className="cards-stage-column">
+        <div className="stage-heading casino-stage-heading">
+          <div>
+            <span className="eyebrow">{modeLabels[mode]} · RONDA {roundNumber}</span>
+            <h1>Mesa de cartas</h1>
+          </div>
+          <div className="live-badge"><span /> {finalWinner ? "RONDA FINALIZADA" : "MAZO VERIFICABLE"}</div>
+        </div>
+
+        {finalWinner ? (
+          <div className="cards-final-state">
+            <Crown size={58} />
+            <span>Ganador final</span>
+            <strong>{finalWinner.participantName}</strong>
+            <p>El historial conserva el premio y permite habilitarlo para otro sorteo.</p>
+          </div>
+        ) : (
+          <CardGame
+            participants={activeParticipants}
+            mode={mode}
+            disabled={cannotPlay}
+            initialSeed={initialSeed}
+            onCommit={onCommit}
+            onSelect={onSelect}
+          />
+        )}
+      </section>
+
       <aside className="panel casino-roster-panel cards-roster-panel">
         <div className="panel-title panel-title--spread">
           <span><Users size={18} /> Participantes</span>
@@ -1294,34 +1327,6 @@ function CardsScreen({
           <RotateCcw size={15} /> Reiniciar con los habilitados
         </button>
       </aside>
-
-      <section className="cards-stage-column">
-        <div className="stage-heading casino-stage-heading">
-          <div>
-            <span className="eyebrow">{modeLabels[mode]} · RONDA {roundNumber}</span>
-            <h1>Mesa de cartas</h1>
-          </div>
-          <div className="live-badge"><span /> {finalWinner ? "RONDA FINALIZADA" : "MAZO VERIFICABLE"}</div>
-        </div>
-
-        {finalWinner ? (
-          <div className="cards-final-state">
-            <Crown size={58} />
-            <span>Ganador final</span>
-            <strong>{finalWinner.participantName}</strong>
-            <p>El historial conserva el premio y permite habilitarlo para otro sorteo.</p>
-          </div>
-        ) : (
-          <CardGame
-            participants={activeParticipants}
-            mode={mode}
-            disabled={cannotPlay}
-            initialSeed={initialSeed}
-            onCommit={onCommit}
-            onSelect={onSelect}
-          />
-        )}
-      </section>
 
       <aside className="casino-info-column cards-info-column">
         <section className="panel casino-mode-card">
@@ -1436,35 +1441,6 @@ function MarblesScreen({
 
   return (
     <section className="marbles-workspace">
-      <aside className="panel casino-roster-panel marbles-roster-panel">
-        <div className="panel-title panel-title--spread">
-          <span><Users size={18} /> Participantes</span>
-          <small>{activeParticipants.length}/{participants.length}</small>
-        </div>
-        <p className="roster-help">Cada nombre conserva su número y color durante toda la carrera.</p>
-        <div className="roster-list" aria-label="Participantes de la carrera de canicas">
-          {participants.map((person) => {
-            const activeIndex = activeParticipants.findIndex((active) => active.id === person.id);
-            const isEliminated = eliminatedIds.includes(person.id);
-            const isWinner = blockedWinnerIds.includes(person.id);
-            return (
-              <div
-                className={`roster-row ${isEliminated ? "is-eliminated" : ""} ${isWinner ? "is-winner" : ""}`}
-                key={person.id}
-              >
-                <span className="roster-number">{activeIndex >= 0 ? activeIndex + 1 : "—"}</span>
-                <i style={{ background: person.color }} />
-                <strong className="roster-champion-name" title={person.name}>{person.name}{activeIndex >= 0 && previousWinnerIds.has(person.id) && <Crown size={11} fill="currentColor" aria-label="Ganador anterior" />}</strong>
-                <em>{isWinner ? "Ganador" : isEliminated ? "Eliminado" : "En carrera"}</em>
-              </div>
-            );
-          })}
-        </div>
-        <button className="text-button cards-restart-button" type="button" onClick={onRestart} disabled={restartDisabled}>
-          <RotateCcw size={15} /> Reiniciar con los habilitados
-        </button>
-      </aside>
-
       <section className="marbles-stage-column">
         <div className="stage-heading casino-stage-heading">
           <div>
@@ -1501,6 +1477,35 @@ function MarblesScreen({
           </Suspense>
         )}
       </section>
+
+      <aside className="panel casino-roster-panel marbles-roster-panel">
+        <div className="panel-title panel-title--spread">
+          <span><Users size={18} /> Participantes</span>
+          <small>{activeParticipants.length}/{participants.length}</small>
+        </div>
+        <p className="roster-help">Cada nombre conserva su número y color durante toda la carrera.</p>
+        <div className="roster-list" aria-label="Participantes de la carrera de canicas">
+          {participants.map((person) => {
+            const activeIndex = activeParticipants.findIndex((active) => active.id === person.id);
+            const isEliminated = eliminatedIds.includes(person.id);
+            const isWinner = blockedWinnerIds.includes(person.id);
+            return (
+              <div
+                className={`roster-row ${isEliminated ? "is-eliminated" : ""} ${isWinner ? "is-winner" : ""}`}
+                key={person.id}
+              >
+                <span className="roster-number">{activeIndex >= 0 ? activeIndex + 1 : "—"}</span>
+                <i style={{ background: person.color }} />
+                <strong className="roster-champion-name" title={person.name}>{person.name}{activeIndex >= 0 && previousWinnerIds.has(person.id) && <Crown size={11} fill="currentColor" aria-label="Ganador anterior" />}</strong>
+                <em>{isWinner ? "Ganador" : isEliminated ? "Eliminado" : "En carrera"}</em>
+              </div>
+            );
+          })}
+        </div>
+        <button className="text-button cards-restart-button" type="button" onClick={onRestart} disabled={restartDisabled}>
+          <RotateCcw size={15} /> Reiniciar con los habilitados
+        </button>
+      </aside>
 
       <aside className="casino-info-column marbles-info-column">
         <details className="content-disclosure marble-map-info-card">

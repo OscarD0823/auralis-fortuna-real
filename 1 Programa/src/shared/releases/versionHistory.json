@@ -1,5 +1,29 @@
 [
   {
+    "version": "1.1.10",
+    "date": "2026-12-09",
+    "title": "Interfaz adaptable para pantallas pequeñas y grandes",
+    "notice": "Fortuna Real reorganiza la pantalla de inicio y los seis juegos según el tamaño y la orientación de la pantalla.",
+    "source": "https://github.com/OscarD0823/auralis-fortuna-real/releases/tag/v1.1.10",
+    "groups": [
+      {
+        "title": "Interfaz y juegos",
+        "items": [
+          "El botón principal aparece antes del tablero. En pantallas estrechas, las listas y los detalles pasan debajo del juego.",
+          "Canicas mantiene la clasificación fuera de la pista. Canicas, Patos y Karts ajustan la vista 3D al cambiar el tamaño y permiten plegar los ajustes del circuito.",
+          "En Karts, los mandos táctiles de práctica aparecen al lado de la pista cuando el dispositivo está en horizontal y hay poca altura."
+        ]
+      },
+      {
+        "title": "Windows y pantallas pequeñas",
+        "items": [
+          "La ventana inicial de Windows se ajusta al área útil del monitor y admite un tamaño mínimo de 320 por 320.",
+          "El menú, la guía y los diálogos se ajustan al espacio disponible. La interfaz web se probó en 12 tamaños entre 280 y 3440 píxeles de ancho."
+        ]
+      }
+    ]
+  },
+  {
     "version": "1.1.9",
     "date": "2026-12-06",
     "title": "Inicio más sencillo, carreras 3D y 212 trazados",

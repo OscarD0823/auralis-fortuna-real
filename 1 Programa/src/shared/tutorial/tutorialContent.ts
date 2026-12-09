@@ -123,9 +123,9 @@ export const guidedTours: Record<TutorialId, GuidedTourStep[]> = {
   marbles: [
     { target: ".marble-race-status", eyebrow: "CANICAS · 1", title: "Lee el mapa antes de salir", description: "Dificultad, riesgo, poderes, eventos, altura y cantidad de canicas están resumidos en la cabecera.", tip: "Longitud, escala y separación vertical crecen con la dificultad." },
     { target: ".marble-arena", eyebrow: "CANICAS · 2", title: "Pista modular con niveles", description: "Puentes altos, curvas, túneles y zonas especiales forman un circuito distinto para cada semilla.", tip: "Una canica fuera de pista activa recuperación segura." },
-    { target: ".marble-camera-control", eyebrow: "CANICAS · 3", title: "Mira la acción con contexto", description: "Persecución muestra la canica y el tramo que viene. Activa TV para alternar planos de pista, aéreos y abiertos.", tip: "AUTO sigue la posición que decide la ronda." },
+    { target: ".marble-camera-settings", eyebrow: "CANICAS · 3", title: "Mira la acción con contexto", description: "Abre Cámara para seguir una canica. Activa TV para alternar planos de pista, aéreos y abiertos.", tip: "AUTO sigue la posición que decide la ronda." },
     { target: ".marble-power-quick-legend", eyebrow: "CANICAS · 4", title: "Entiende poderes y eventos", description: "El turbo aumenta la velocidad. El hielo, el agua y el tornado actúan donde los ves en la pista.", tip: "El registro avisa cuando las canicas entran en una zona de clima." },
-    { target: ".marble-controls", eyebrow: "CANICAS · 5", title: "Configura y abre la compuerta", description: "Elige dificultad y si decide el primero o el último. Después pulsa Iniciar carrera.", tip: "La posición elegida puede ganar o quedar eliminada según el modo general." },
+    { target: ".marble-toolbar", eyebrow: "CANICAS · 5", title: "Configura y abre la compuerta", description: "En Circuito y dificultad puedes elegir la pista, las vueltas y la posición que decide el resultado. Después pulsa Iniciar carrera.", tip: "La posición elegida puede ganar o quedar eliminada según el modo general." },
   ],
   ducks: [
     { target: ".duck-hunt__status", eyebrow: "PATOS · 1", title: "Una vida por participante", description: "Todos los participantes salen en la misma bandada. Cada tanda tiene tres disparos y un reloj; un impacto oficial elimina a un participante y los supervivientes vuelven a salir.", tip: "Patos rápidos empieza con una vida. Los nombres se revelan al registrar impactos, siguiendo el orden sellado." },
@@ -134,12 +134,12 @@ export const guidedTours: Record<TutorialId, GuidedTourStep[]> = {
     { target: ".duck-hunt__controls", eyebrow: "PATOS · 4", title: "Dispara o resuelve", description: "Puedes apuntar directamente, usar Siguiente impacto o resolver el orden sellado con controles accesibles.", tip: "Paleta, temblor e inversión son efectos visuales temporales." },
   ],
   "duck-race": [
-    { target: ".duck-race__map-options", eyebrow: "PATOS · RÍO", title: "Configura el recorrido", description: "Elige un circuito de F1 o un río de Fortuna Real. Aplica una distancia para adaptar el recorrido y actualizar el tiempo estimado.", tip: "Generar variante cambia la forma a partir del modelo elegido." },
+    { target: ".duck-race__main", eyebrow: "PATOS · RÍO", title: "Configura el recorrido", description: "Abre Recorrido y vueltas para elegir un circuito o un río. Aplica una distancia para adaptar la ruta y ver el tiempo estimado.", tip: "Generar variante cambia la forma a partir del modelo elegido." },
     { target: ".duck-race__ranking", eyebrow: "PATOS · POSICIONES", title: "Sigue a cada participante", description: "Usa el número y color para reconocer a cada pato. La lista señala qué patos están heridos, fuera o ya en meta.", tip: "Si un cocodrilo atrapa a un pato, el pato sale de la carrera." },
     { target: ".duck-race__actions", eyebrow: "PATOS · CONTROLES", title: "Da la salida", description: "Pulsa Iniciar carrera y observa cómo las corrientes, los choques y la estela cambian las posiciones.", tip: "Transmisión TV alterna planos durante la carrera." },
   ],
   karts: [
-    { target: ".kart-configuration", eyebrow: "KARTS · CIRCUITO", title: "Elige la pista y las vueltas", description: "Elige un trazado real de F1 o genera una variante a partir de él. En práctica puedes conducir contra rivales.", tip: "Puedes probar la conducción desde el inicio sin registrar un resultado." },
+    { target: ".kart-main", eyebrow: "KARTS · CIRCUITO", title: "Elige la pista y las vueltas", description: "Abre Circuito y vueltas para elegir el trazado o generar una variante. En Práctica puedes conducir contra rivales.", tip: "Puedes probar la conducción desde el inicio sin registrar un resultado." },
     { target: ".kart-arena", eyebrow: "KARTS · PISTA", title: "Conduce y recoge objetos", description: "Flechas o WASD para conducir, Mayús para derrapar y Espacio para usar un objeto. También hay controles táctiles.", tip: "Pulsa Mayús en el aire para hacer una acrobacia y ganar turbo al aterrizar sobre el asfalto." },
     { target: ".kart-ranking", eyebrow: "KARTS · META", title: "Mira el orden de llegada", description: "Sigue a un piloto o elige Transmisión TV para alternar cámaras mientras cambia la clasificación.", tip: "Acércate por detrás y alinea el kart para aprovechar el rebufo." },
   ],

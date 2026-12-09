@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DrawMode, GameStanding, Participant } from "../../core/types";
 import { fortunaAudio } from "../../shared/audio/audioEngine";
 import { CircuitPicker } from "../../shared/racing/CircuitPicker";
+import { ResponsiveRaceSettings } from "../../shared/racing/ResponsiveRaceSettings";
 import { RaceLapIndicator, RaceLapSelect } from "../../shared/racing/RaceLaps";
 import { broadcastShot, type RaceView } from "../../shared/racing/raceView";
 import { createKartCanvas, createKartMinimap, createKartScene } from "./kartScene";
@@ -278,18 +279,33 @@ export function KartRace({ participants, mode, initialSeed, practiceRequested, s
   return <div className="kart-layout" data-kart-mode={practice ? "practice" : "draw"} data-kart-renderer={rendererName}
     data-kart-phase={phase} data-kart-circuit={options.course} data-camera-view={view} data-race-laps={options.laps}>
     <section className="kart-main" aria-label="Circuito de karts">
-      <div className="kart-configuration">
-        <CircuitPicker game="karts" value={options.course} variant={options.variant} label="Circuito" accessibleLabel="Circuito de la carrera"
-          disabled={locked} originalMaps={kartCourses} onSelect={(course, generate) => reset(course, options.laps, practice, generate)} />
-        <RaceLapSelect value={options.laps} disabled={locked} onChange={value => reset(options.course, value)} />
-        <div className="kart-mode" aria-label="Tipo de carrera">
-          <button type="button" aria-pressed={!practice} disabled={locked || startingRoster.length < 2} onClick={() => practice && reset(options.course, options.laps, false)}>Sorteo</button>
-          <button type="button" aria-pressed={practice} disabled={locked} onClick={() => !practice && reset(options.course, options.laps, true)}>Práctica</button>
-        </div>
-        <button type="button" className="kart-camera" disabled={locked} onClick={() => reset(options.course, options.laps, practice, true)}><RefreshCw size={16} /> Generar variante</button>
-        {options.variant && <button type="button" className="kart-camera" disabled={locked} onClick={() => reset(options.course, options.laps, practice, false)}>Restaurar trazado</button>}
-        <span className="kart-distance">{options.variant ? "Variante · " : ""}{Math.round(track.length)} m por vuelta · {rendererName}</span>
+      <div className="kart-actions">
+        <button type="button" className="kart-start" disabled={phase === "countdown" || phase === "racing" || (!practice && phase === "finished")} onClick={() => {
+          if (practice && phase === "finished") reset(options.course, options.laps);
+          else start();
+        }}><Play size={17} fill="currentColor" />{phase === "finished" ? practice ? "Volver a practicar" : "Carrera finalizada"
+          : phase === "countdown" || phase === "racing" ? "Carrera en curso" : resumed ? "Reanudar carrera" : practice ? "Conducir" : "Iniciar carrera"}</button>
+        <select aria-label="Cámara de karts" value={view} onChange={event => changeView(event.target.value as RaceView)}>
+          <option value="overview">Mapa completo</option><option value="follow">Cámara de seguimiento</option><option value="broadcast">Transmisión TV</option>
+        </select>
+        {!practice && <select aria-label="Seguir un piloto" value={selected} onChange={event => {
+          following.current = event.target.value; setSelected(event.target.value); changeView(view === "overview" ? "follow" : view);
+        }}><option value="">Líder de la carrera</option>{roster.map(person => <option value={person.id} key={person.id}>{person.name}</option>)}</select>}
       </div>
+      <ResponsiveRaceSettings label="Circuito y vueltas" detail={track.name}>
+        <div className="kart-configuration">
+          <CircuitPicker game="karts" value={options.course} variant={options.variant} label="Circuito" accessibleLabel="Circuito de la carrera"
+            disabled={locked} originalMaps={kartCourses} onSelect={(course, generate) => reset(course, options.laps, practice, generate)} />
+          <RaceLapSelect value={options.laps} disabled={locked} onChange={value => reset(options.course, value)} />
+          <div className="kart-mode" aria-label="Tipo de carrera">
+            <button type="button" aria-pressed={!practice} disabled={locked || startingRoster.length < 2} onClick={() => practice && reset(options.course, options.laps, false)}>Sorteo</button>
+            <button type="button" aria-pressed={practice} disabled={locked} onClick={() => !practice && reset(options.course, options.laps, true)}>Práctica</button>
+          </div>
+          <button type="button" className="kart-camera" disabled={locked} onClick={() => reset(options.course, options.laps, practice, true)}><RefreshCw size={16} /> Generar variante</button>
+          {options.variant && <button type="button" className="kart-camera" disabled={locked} onClick={() => reset(options.course, options.laps, practice, false)}>Restaurar trazado</button>}
+          <span className="kart-distance">{options.variant ? "Variante · " : ""}{Math.round(track.length)} m por vuelta · {rendererName}</span>
+        </div>
+      </ResponsiveRaceSettings>
       <div className="kart-arena" ref={arenaRef} data-chase={close || undefined}>
         <canvas ref={webglRef} className={rendererName === "3D" ? "is-active" : ""} aria-hidden="true" />
         <canvas ref={fallbackRef} className={rendererName === "2D" ? "is-active" : ""} aria-hidden="true" />
@@ -305,19 +321,6 @@ export function KartRace({ participants, mode, initialSeed, practiceRequested, s
         {message && <div className="kart-feedback" role="status"><Zap size={16} />{message}</div>}
         {practice && player.driftCharge > .1 && <div className="kart-drift"><span>Turbo de derrape</span><progress max={2.45} value={player.driftCharge} /></div>}
         {practice && phase === "finished" && <div className="kart-countdown" role="status"><strong>Meta</strong><small>{practicePlace}.º · {raceTime(player.endedAt)}</small></div>}
-      </div>
-      <div className="kart-actions">
-        <button type="button" className="kart-start" disabled={phase === "countdown" || phase === "racing" || (!practice && phase === "finished")} onClick={() => {
-          if (practice && phase === "finished") reset(options.course, options.laps);
-          else start();
-        }}><Play size={17} fill="currentColor" />{phase === "finished" ? practice ? "Volver a practicar" : "Carrera finalizada"
-          : phase === "countdown" || phase === "racing" ? "Carrera en curso" : resumed ? "Reanudar carrera" : practice ? "Conducir" : "Iniciar carrera"}</button>
-        <select aria-label="Cámara de karts" value={view} onChange={event => changeView(event.target.value as RaceView)}>
-          <option value="overview">Mapa completo</option><option value="follow">Cámara de seguimiento</option><option value="broadcast">Transmisión TV</option>
-        </select>
-        {!practice && <select aria-label="Seguir un piloto" value={selected} onChange={event => {
-          following.current = event.target.value; setSelected(event.target.value); changeView(view === "overview" ? "follow" : view);
-        }}><option value="">Líder de la carrera</option>{roster.map(person => <option value={person.id} key={person.id}>{person.name}</option>)}</select>}
       </div>
       {practice && <div className="kart-driving">
         <p>Flechas o WASD para conducir · Mayús para derrapar o hacer una acrobacia en el aire · Espacio para usar un objeto</p>
