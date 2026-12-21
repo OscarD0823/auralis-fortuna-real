@@ -1,0 +1,235 @@
+============================================================
+                 FORTUNA REAL 1.0.6
+             GUÍA DE INSTALACIÓN Y USO
+============================================================
+
+CONTENIDO DE ESTA CARPETA
+
+- Fortuna-Real-1.0.6-Instalador.exe
+  Es el instalador de Fortuna Real para Windows.
+
+- INSTALAR O ACTUALIZAR.cmd
+  Es la forma recomendada de abrir el instalador. Detecta si Fortuna Real ya
+  existe y actualiza esa misma instalación sin crear una copia adicional.
+
+- Fortuna-Real-1.0.6-Instalador.zip
+  Es una copia comprimida del instalador, su firma y su manifiesto.
+
+- latest.json y el archivo .sig
+  Permiten comprobar y distribuir actualizaciones firmadas. No los edites.
+
+- INSTRUCCIONES - LEER PRIMERO.txt
+  Es este instructivo.
+
+
+1. REQUISITOS
+
+- Computador con Windows 10 u 11 de 64 bits.
+- Al menos 1 GB de espacio libre durante la instalación (incluye WebView2).
+- Para el 3D, controlador gráfico actualizado y compatibilidad WebGL 2.
+- No necesitas Node.js, Rust, Visual Studio ni conexión para instalar o jugar.
+  El instalador incluye WebView2 si Windows todavía no lo tiene.
+  Internet solo se necesita para buscar/descargar nuevas actualizaciones.
+
+
+2. CÓMO INSTALAR FORTUNA REAL
+
+1. Abre la carpeta donde recibiste el instalador.
+2. Haz doble clic en “INSTALAR O ACTUALIZAR.cmd”. Si no recibiste ese acceso,
+   abre “Fortuna-Real-1.0.6-Instalador.exe”; utiliza siempre la misma carpeta.
+3. Si Windows muestra “Windows protegió su PC”:
+   a. Pulsa “Más información”.
+   b. Comprueba que el archivo sea Fortuna-Real-1.0.6-Instalador.exe.
+   c. Pulsa “Ejecutar de todas formas”.
+4. Sigue las instrucciones del instalador.
+5. Abre “Fortuna Real” desde el menú Inicio o su acceso directo.
+
+Si ya existe una versión anterior, el acceso ejecuta el instalador en modo
+actualización: reemplaza los archivos del programa en la ubicación registrada,
+actualiza los accesos directos y conserva participantes, historial, premios y
+preferencias guardados. No instala una segunda copia.
+
+La advertencia puede aparecer porque esta es una aplicación privada y no usa
+un certificado comercial. Continúa solamente si recibiste la carpeta de una
+persona de confianza.
+
+
+3. PREPARAR UN SORTEO
+
+Antes de empezar aparece una guía sobre la pantalla. Puedes repetirla con
+el botón “Guía”. La barra de pasos permite ir directamente al campo que necesitas.
+“Ver demo paso a paso” explica cada juego en cuatro pasos. En Ruleta puedes
+practicar cómo agregar nombres y en Cartas puedes revelar una carta de ejemplo;
+estas prácticas no se guardan ni cambian tu sorteo real.
+
+1. Agrega los nombres uno por uno o usa “Pegar varios nombres”.
+   Para uno solo, escribe el nombre y pulsa Enter o +.
+   Para varios, usa una persona por línea o comas: Ana, Bruno, Camila.
+   Después pulsa “Agregar nombres”. Se omiten los nombres repetidos.
+   Con diez nombres o más aparece un buscador para localizar y retirar rápidamente
+   a una persona sin cambiar su número original.
+2. Selecciona Ruleta, Cartas, Canicas 3D, Patos Retro, Carrera de Patos o Carrera de Karts.
+   En Karts puedes practicar la conducción desde el menú y correr el sorteo con los participantes habilitados.
+3. Elige Ganador directo o Eliminación.
+4. Escribe el premio.
+5. Cuando los tres indicadores estén verdes, pulsa “Entrar a” tu juego.
+   El amarillo indica el siguiente paso pendiente; la barra tiene solo tres pasos.
+
+
+4. PINBALL 3D
+
+TEMPORALMENTE NO DISPONIBLE PARA JUGAR.
+Las siguientes reglas se conservan como referencia para su desarrollo.
+
+Cada pelota representa al participante con el mismo número de la lista. La
+mesa genera una distribución nueva cada vez que ingresas.
+
+Modo automático:
+- Pulsa “Encender y jugar”.
+- La máquina lanza las pelotas y mueve los flippers sola.
+
+Modo manual:
+- Pulsa “Encender y jugar”.
+- Usa LANZAR o la barra espaciadora una vez para soltar todas las pelotas juntas.
+- Usa A o flecha izquierda para el flipper izquierdo.
+- Usa D o flecha derecha para el flipper derecho.
+- También puedes usar los tres botones de la pantalla.
+- El selector de cámara permite seguir una pelota en persecución o desde arriba;
+  las flechas cambian de participante sin abrir la lista.
+
+En Ganador directo, la pelota sellada representa al ganador. En Eliminación,
+representa a la persona eliminada. En automático la máquina controla la partida.
+En manual puedes cambiar trayectorias y activar flippers, pero no cambiar el
+resultado previamente sellado. Todos los modos conservan el mismo compromiso.
+La mesa admite listas de 2 a 200 participantes.
+
+
+5. RULETA
+
+- Cada número corresponde al nombre con el mismo número en la lista.
+- Pulsa “Lanzar pelota” y espera el resultado oficial.
+- Antes de animar cada giro, Fortuna Real compromete de manera uniforme a una
+  persona habilitada mediante azar criptográfico.
+- PAR e IMPAR son referencias visuales. No filtran, duplican ni cambian la
+  probabilidad de ningún participante.
+
+
+6. CARTAS
+
+- Revisa las cartas y nombres antes de ocultarlos.
+- Pulsa “Reunir y barajar”.
+- Espera el nuevo reparto y elige cualquier carta boca abajo.
+- La semilla comprometida fija la asignación y el reparto. Si la aplicación se
+  cierra, la misma semilla reconstruye las mismas posiciones.
+
+
+7. CANICAS
+
+- Cada canica conserva el número y color de su participante durante la carrera.
+- Elige Primero o Último antes de iniciar. Esa posición determina quién gana
+  en Ganador directo o quién sale en Eliminación.
+- Fácil, Media y Difícil cambian el ancho, las curvas, los descensos y los obstáculos.
+- Los niveles tienen más de 30 cm libres entre terrazas independientes y las
+  rampas las conectan de forma continua. El hielo reduce el agarre, el río
+  empuja de lado y el tornado levanta las canicas dentro de su tramo.
+- La pista se genera de nuevo para cada ronda.
+- La carrera abre en vista general fija. Puedes activar AUTO para seguir
+  la posición que decide la ronda.
+- El selector de cámara permite seguir a cualquier participante. Las flechas
+  cambian de canica; el botón de estilo cambia entre persecución, a bordo, lateral y aérea.
+- Si una canica sale del canal, regresa de forma segura a la salida.
+- Al reanudar una ronda comprometida se reconstruyen pista, orden y resultado;
+  no se permite cambiar mapa ni dificultad.
+
+
+8. PATOS 3D
+
+- Cada participante empieza con tres vidas; gana el único superviviente.
+- Bandada muestra hasta cinco patos a la vez; puedes practicar con uno o dos.
+- Apunta a la cabeza o el cuerpo que asoma: hojas, pasto y troncos bloquean el
+  tiro. Los patos completamente ocultos no se pueden disparar.
+- Antes de soltar la bandada, el programa genera con AES-CTR/256 todo el orden
+  de impactos y lo sella con SHA-256. Un clic acertado solo avanza ese orden:
+  no permite escoger quién pierde la vida.
+- Nombre, color y corona permanecen ocultos hasta el primer impacto oficial.
+- Los refugios esconden también los letreros de los patos. Cada impacto provoca
+  una salida colectiva. Paleta, temblor e inversión son efectos temporales.
+- El radar “A CUBIERTO” indica cuántos patos vivos están completamente ocultos
+  en el bosque o el pasto, y el marcador muestra la racha y el récord de aciertos.
+- Puedes apuntar o usar “Siguiente impacto”; “Resolución automática” termina
+  el orden sellado sin cambiar la persona ganadora.
+- Si la vista 3D no puede abrirse, aparece un control accesible que consume el
+  mismo orden sellado; no se vuelve a sortear.
+- Con listas grandes, la espera entre impactos baja automáticamente. El tiempo
+  exacto se muestra junto a los controles de la bandada.
+
+
+8.1 CARRERA DE PATOS
+
+- Cada participante tiene un pato. Pulsa Iniciar carrera para soltar el grupo.
+- El río puede tener meandros, un canal angosto o un remanso. Elige un pato
+  en el selector para destacarlo en el río y ver sus incidentes.
+- La espuma clara señala la corriente rápida. El otro carril reduce la velocidad.
+- Los troncos, las piedras y las tortugas desvían a los patos que pasan cerca.
+- Un cocodrilo puede sacar a un pato de la carrera. Si escapa herido, nada más lento.
+- En Ganador directo, el primer pato que cruza la meta gana. En Eliminación,
+  el último puesto de la clasificación sale de la partida cada ronda.
+
+
+9. COMPROMISO, DURACIÓN Y CANCELACIÓN
+
+- Antes de iniciar Eliminación se muestra una estimación de duración.
+- Una sesión comprometida bloquea reinicio, regreso y cambios de configuración.
+- Para cancelarla debes confirmar la acción y escribir un motivo. La aplicación
+  guarda sesión, participantes, fecha, juego, compromiso pendiente y motivo en
+  el registro local de auditoría.
+- Si la aplicación se cierra durante una ronda, al volver se reconstruye el
+  resultado a partir del compromiso guardado. Carrera de Patos reconstruye
+  también el río y lo que le ocurrió a cada pato.
+
+
+10. GANADORES, PREMIOS Y SONIDO
+
+- Los ganadores y premios quedan guardados aunque cambies de juego.
+- Un ganador no se repite hasta que pulses “Volver a incluir”.
+- Volver a incluir no borra los premios anteriores.
+- El altavoz controla los sonidos; el micrófono controla la locución.
+- La aplicación instalada usa Daniela High sin Internet. Si no puede hablar,
+  muestra un aviso y permite reintentar con Probar voz; no cambia a otra voz.
+  En un navegador de desarrollo se usa la voz del navegador y se indica.
+- Ver resultados guarda las rondas y premios incluso si cambias de juego o
+  vacías participantes. Puedes buscar y exportar una copia JSON.
+- Modo juego cambia la apariencia y el nombre a Zona de Juegos sin cambiar
+  el logo, borrar resultados ni alterar quién gana.
+- El botón de las cuatro esquinas activa la pantalla completa.
+- En Patos, enfoca el campo y pulsa Enter o Espacio para registrar el siguiente
+  impacto comprometido. Escape cierra el diálogo de resultado.
+
+
+11. ACTUALIZACIONES
+
+- En cada apertura, Fortuna Real comprueba en GitHub Releases si existe una
+  versión superior.
+- Si la encuentra, muestra el progreso, descarga el instalador firmado, verifica
+  su firma, lo instala automáticamente y vuelve a abrir el programa.
+- No descarga código fuente ni requiere Node.js, Rust o herramientas de desarrollo.
+- Si no hay Internet o GitHub no responde, el programa continúa normalmente y
+  vuelve a comprobarlo en otra apertura.
+- Los datos guardados se conservan.
+- Solo se aceptan actualizaciones firmadas con la clave de Fortuna Real.
+
+
+12. DESINSTALAR
+
+Abre Configuración de Windows > Aplicaciones > Aplicaciones instaladas, busca
+“Fortuna Real” y selecciona “Desinstalar”.
+
+
+SOPORTE
+
+Si el programa no abre, reinicia Windows e intenta de nuevo. Si continúa el
+problema, toma una foto del mensaje y envíala a quien compartió el programa.
+
+============================================================
+                SORTEOS CON EMOCIÓN REAL
+============================================================

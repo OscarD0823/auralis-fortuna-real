@@ -1,0 +1,80 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Auralis Fortuna Real",
+  "version": "1.1.11",
+  "identifier": "com.fortunareal.desktop",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Auralis Fortuna Real",
+        "width": 1480,
+        "height": 920,
+        "minWidth": 320,
+        "minHeight": 320,
+        "center": true,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: data: blob:; font-src 'self' data:; media-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost https://github.com https://objects.githubusercontent.com https://release-assets.githubusercontent.com",
+      "devCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: data: blob:; font-src 'self' data:; media-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost http://localhost:* ws://localhost:* https://github.com https://objects.githubusercontent.com https://release-assets.githubusercontent.com"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "nsis",
+    "createUpdaterArtifacts": true,
+    "resources": [
+      "resources/tts/"
+    ],
+    "publisher": "OscarD0823",
+    "category": "CasinoGame",
+    "shortDescription": "Auralis Fortuna Real · Sorteos con emoción real",
+    "longDescription": "Auralis Fortuna Real ofrece sorteos con Ruleta, Cartas, Canicas 3D, Patos Retro, Carrera de Patos y Carrera de Karts, en ganador directo o eliminación.",
+    "copyright": "Copyright © 2026 OscarD0823",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "offlineInstaller",
+        "silent": true
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "Spanish"
+        ],
+        "customLanguageFiles": {
+          "Spanish": "windows/Spanish.nsh"
+        },
+        "displayLanguageSelector": false,
+        "compression": "lzma",
+        "startMenuFolder": "Auralis Fortuna Real",
+        "installerHooks": "windows/installer-hooks.nsh",
+        "installerIcon": "icons/icon.ico"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEFENTQ1QzFFN0ZGNzYzM0YKUldRL1kvZC9IbHhVcldZZ0xReVNwQnhUZDNJbU1DSHhaejg2SWhZQ0Z4UWlLRndJUm9wQWhlWDkK",
+      "endpoints": [
+        "https://github.com/OscarD0823/auralis-fortuna-real/releases/latest/download/latest-v2.json"
+      ],
+      "windows": {
+        "installMode": "quiet"
+      }
+    }
+  }
+}

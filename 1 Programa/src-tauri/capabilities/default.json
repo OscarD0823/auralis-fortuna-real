@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Capability for the main window",
+  "windows": ["main"],
+  "permissions": ["core:default", "updater:default", "process:default", {
+    "identifier": "opener:allow-open-url",
+    "allow": [{ "url": "https://github.com/OscarD0823/auralis-fortuna-real" }, { "url": "https://oscard0823.github.io/auralis-fortuna-real/" }]
+  }]
+}

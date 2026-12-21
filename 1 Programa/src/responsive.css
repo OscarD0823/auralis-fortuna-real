@@ -1,0 +1,350 @@
+:root {
+  --screen-padding: clamp(8px, 1.2vw, 19px);
+  --page-inset-top: max(var(--screen-padding), env(safe-area-inset-top, 0px));
+  --page-inset-right: max(var(--screen-padding), env(safe-area-inset-right, 0px));
+  --page-inset-bottom: max(var(--screen-padding), env(safe-area-inset-bottom, 0px));
+  --page-inset-left: max(var(--screen-padding), env(safe-area-inset-left, 0px));
+}
+
+html, body, #root { min-inline-size: 0; }
+.app-shell {
+  min-height: 100dvh;
+  padding: var(--page-inset-top) var(--page-inset-right) var(--page-inset-bottom) var(--page-inset-left);
+}
+
+.app-shell .topbar-preferences__body {
+  width: min(278px, calc(100vw - var(--page-inset-left) - var(--page-inset-right)));
+  max-height: max(72px, calc(100dvh - var(--page-inset-top) - var(--page-inset-bottom) - 110px));
+}
+
+.setup-page .setup-participant-actions { flex-wrap: wrap; }
+.setup-page .setup-name-entry input,
+.setup-page .prize-input input { min-inline-size: 0; }
+.setup-page .marble-finish-choice__options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.app-shell :is(.casino-workspace, .cards-workspace, .marbles-workspace, .ducks-workspace) {
+  height: auto;
+  min-height: 0;
+  grid-template-columns: clamp(11rem, 16vw, 16rem) minmax(0, 1fr) clamp(12rem, 18vw, 18rem);
+  grid-template-areas: "roster stage info";
+  align-items: start;
+  overflow: visible;
+}
+.app-shell .ducks-workspace {
+  grid-template-columns: minmax(0, 1fr) minmax(12rem, 18rem);
+  grid-template-areas: "stage info";
+}
+
+.app-shell :is(.casino-stage-column, .cards-stage-column, .marbles-stage-column, .ducks-stage-column) {
+  grid-area: stage;
+  min-width: 0;
+  min-height: 0;
+}
+.app-shell .casino-roster-panel { grid-area: roster; }
+.app-shell .casino-info-column {
+  grid-area: info;
+  min-width: 0;
+  min-height: 0;
+  overflow: visible;
+}
+.app-shell .casino-info-column .casino-stats-row {
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(auto-fit, minmax(min(6rem, 100%), 1fr));
+}
+
+.app-shell .casino-roster-panel .roster-list {
+  max-height: clamp(8rem, 57dvh, 35rem);
+  min-height: 0;
+  flex: auto;
+  overscroll-behavior-y: contain;
+}
+.app-shell .casino-stage-heading { flex-wrap: wrap; }
+.app-shell .casino-stage-heading h1 { overflow-wrap: anywhere; }
+
+.app-shell .roulette-stage {
+  flex: 0 0 auto;
+  gap: 12px;
+  min-height: 0;
+  padding: clamp(38px, 10dvh, 72px) 13px 35px;
+}
+.app-shell .casino-stage .casino-roulette { width: min(88%, max(9rem, 64dvh), 610px); }
+.app-shell .casino-controls { padding: 0 0 8px; }
+.app-shell :is(.casino-spin-button, .card-shuffle-button) { max-inline-size: 100%; }
+
+.app-shell .card-table { flex: 0 0 auto; height: clamp(235px, 60dvh, 670px); }
+.app-shell .card-game-controls { min-height: 0; }
+.app-shell .card-choice-callout { min-width: 0; max-width: 100%; white-space: normal; text-align: center; }
+
+.app-shell .race-settings,
+.app-shell .marble-camera-settings { min-inline-size: 0; }
+.app-shell .race-settings summary { gap: 8px; }
+.app-shell .race-settings summary > small {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-shell .race-settings summary > :last-child { margin-inline-start: auto; }
+.app-shell .race-settings__fields { min-width: 0; }
+.app-shell :is(.duck-race__main, .kart-main) .race-settings {
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+}
+.app-shell :is(.duck-race__main, .kart-main) .race-settings summary { padding-inline: 14px; }
+.app-shell :is(.duck-race__status, .duck-race__status > span:first-child) { flex-wrap: wrap; }
+.app-shell .duck-race__status > span { min-width: 0; }
+.app-shell .duck-race__status strong { overflow-wrap: anywhere; }
+.app-shell .duck-race__map-options {
+  grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr);
+  gap: 8px 14px;
+}
+.app-shell .duck-race__map-field { min-width: 0; }
+.app-shell .duck-race__distance-entry input { width: 5.1ch; min-width: 0; flex: 1; }
+.app-shell .duck-race__distance-entry { min-width: 6.7ch; }
+.app-shell .duck-race__estimate { min-width: 0; }
+.app-shell .duck-race__map-tools { padding-top: 9px; }
+.duck-race__finish-rule { font-size: .81rem; color: var(--river-muted); }
+.app-shell :is(.duck-race__actions, .kart-actions) { align-items: center; gap: 8px; }
+.app-shell :is(.duck-race__actions, .kart-actions) select {
+  margin-inline-start: 0;
+  flex: 1 1 9.25rem;
+  max-width: 13rem;
+  width: 100%;
+  min-width: 0;
+}
+.app-shell :is(.duck-race__actions, .kart-actions) button { flex: 0 1 auto; white-space: normal; }
+.app-shell .duck-race__arena,
+.app-shell .kart-arena {
+  height: clamp(190px, 58dvh, 680px);
+  aspect-ratio: auto;
+}
+
+.marble-toolbar { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 8px; }
+.app-shell .marble-toolbar .marble-start-button { width: auto; min-width: 0; max-width: 100%; }
+.app-shell .marble-camera-settings > summary { min-height: 46px; }
+.app-shell .marble-camera-settings[open] { flex: 1 1 15rem; }
+.app-shell .marble-camera-control { position: static; width: auto; box-shadow: none; border: 0; }
+.app-shell .marble-camera-control__actions { flex-wrap: wrap; min-width: 0; }
+.app-shell .marble-camera-control__actions button { min-width: 0; }
+.app-shell .marble-camera-control__mode { white-space: normal; }
+.app-shell .marble-preflight-options {
+  grid-template-columns: repeat(auto-fit, minmax(min(12.5rem, 100%), max-content));
+  padding: 8px;
+  gap: 6px;
+}
+.app-shell :is(.marble-difficulty-switch, .marble-finish-rule-switch) { flex-wrap: wrap; }
+.app-shell :is(.marble-difficulty-switch, .marble-finish-rule-switch) > span { display: inline; }
+.app-shell .marble-circuit-options { min-width: 0; }
+.app-shell .marble-power-quick-legend { flex-wrap: wrap; justify-content: flex-start; }
+.app-shell .marble-race-status { grid-template-columns: 34px minmax(0, 1fr) auto; }
+.app-shell .marble-race-status__copy small { white-space: normal; overflow-wrap: anywhere; }
+.app-shell .marble-scene {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.marble-race { container: marble-board / inline-size; }
+.app-shell .marble-arena {
+  min-height: 0;
+  height: clamp(205px, 56dvh, 680px);
+}
+.marble-spectator {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+  align-content: start;
+  align-items: start;
+}
+.app-shell :is(.marble-live-ranking, .marble-event-feed) {
+  position: static;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  box-shadow: none;
+}
+.app-shell .marble-live-ranking__list {
+  max-height: min(22rem, 40dvh);
+  overflow: auto;
+  overscroll-behavior-y: contain;
+}
+.app-shell :is(.marble-event-feed__event, .marble-event-feed__empty, .marble-event-feed__event small) {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@container marble-board (min-width: 53rem) {
+  .app-shell .marble-scene { grid-template-columns: minmax(0, 1fr) 13.5rem; }
+}
+
+.app-shell .duck-classic-viewport {
+  min-height: 0;
+  width: min(100%, max(19rem, 122dvh));
+  margin-inline: auto;
+  container: retro-field / inline-size;
+}
+.app-shell .duck-hunt__status { grid-template-columns: 34px minmax(0, 1fr) auto; }
+.app-shell .duck-hunt__status > div { min-width: 0; }
+.app-shell .duck-hunt__status .duck-start--top { grid-column: 1 / -1; min-width: 0; width: fit-content; max-width: 100%; }
+.app-shell .duck-hunt__lower { min-height: 0; }
+.app-shell .duck-classic-title { width: min(88%, 510px); gap: clamp(4px, 1.5cqi, 8px); }
+.app-shell .duck-classic-title > strong { font-size: clamp(1.58rem, 10cqi, 4.8rem); letter-spacing: .12em; }
+.app-shell .duck-classic-title > small { padding: 4px 8px; white-space: normal; }
+.app-shell .duck-classic-callout {
+  max-width: 90%;
+  padding: 5px 10px;
+  font-size: clamp(.8rem, 3.8cqi, 1.375rem);
+  text-align: center;
+  white-space: normal;
+}
+
+:is(.results-archive, .release-history, .update-dialog, .game-demo-modal) {
+  max-width: calc(100% - var(--page-inset-left) - var(--page-inset-right));
+  max-height: calc(100dvh - var(--page-inset-top) - var(--page-inset-bottom));
+}
+.results-archive { overflow: auto; }
+.results-archive__tools { flex-wrap: wrap; }
+.results-archive__tools label { min-width: min(11rem, 100%); }
+
+@media (max-width: 73rem) {
+  .app-shell :is(.casino-workspace, .cards-workspace, .marbles-workspace) {
+    grid-template-columns: minmax(0, .72fr) minmax(0, 1.28fr);
+    grid-template-areas: "stage stage" "roster info";
+  }
+  .app-shell :is(.casino-workspace, .cards-workspace, .marbles-workspace) .casino-info-column {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+@media (max-width: 58rem) {
+  .app-shell .ducks-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "stage" "info";
+  }
+  .app-shell :is(.duck-race__layout, .kart-layout) { grid-template-columns: minmax(0, 1fr); }
+  .app-shell :is(.duck-race__swimmers, .kart-ranking ol) { max-height: clamp(120px, 32dvh, 270px); }
+}
+
+@media (max-width: 50rem) {
+  .app-shell :is(.marble-race-status, .duck-hunt__status) { grid-template-columns: 34px minmax(0, 1fr); }
+  .app-shell :is(.marble-race-status__metrics, .duck-hunt__metrics) {
+    grid-column: 1 / -1;
+    gap: 4px;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 47rem) {
+  .app-shell .setup-launch-bar {
+    position: sticky;
+    z-index: 8;
+    bottom: env(safe-area-inset-bottom, 0px);
+    width: 100%;
+    padding: 8px 9px;
+    border: 1px solid var(--control-border);
+    border-radius: 10px;
+    background: var(--panel-strong);
+    box-shadow: 0 5px 19px #0007;
+  }
+  .app-shell :is(.casino-workspace, .cards-workspace, .marbles-workspace) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "stage" "roster" "info";
+  }
+  .app-shell .casino-info-column .casino-stats-row {
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(auto-fit, minmax(min(6rem, 100%), 1fr));
+}
+
+.app-shell .casino-roster-panel .roster-list { max-height: clamp(8rem, 35dvh, 18rem); }
+}
+@media (max-width: 44rem), (max-height: 32rem) {
+  .guided-tour__card {
+    top: auto !important;
+    right: var(--page-inset-right) !important;
+    bottom: var(--page-inset-bottom);
+    left: auto !important;
+    width: min(390px, calc(100vw - var(--page-inset-left) - var(--page-inset-right))) !important;
+    max-height: calc(100dvh - var(--page-inset-top) - var(--page-inset-bottom));
+    overflow: auto;
+  }
+}
+
+@media (max-width: 44rem) {
+  .app-shell .setup-participants .participant-list--full { max-height: clamp(100px, 22dvh, 180px); }
+  .app-shell :is(.casino-workspace, .cards-workspace, .marbles-workspace) .casino-info-column {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 38rem) and (max-width: 47.5rem) and (orientation: landscape) {
+  .app-shell .setup-grid { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); }
+  .app-shell .game-options--large { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .app-shell .selected-game-guide { flex-wrap: wrap; }
+}
+
+@media (max-width: 35rem) {
+  .app-shell :is(.duck-race__arena, .kart-arena, .marble-arena) { height: clamp(200px, 82vw, 400px); }
+  .app-shell .duck-race__map-options { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 10px; }
+  .app-shell .duck-race__estimate { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
+  .app-shell .duck-race__estimate output { min-height: 0; }
+  .app-shell .marble-preflight-options { grid-template-columns: minmax(0, 1fr); }
+  .app-shell .marble-map-hud { display: none; }
+  .app-shell .results-match__rounds li { grid-template-columns: minmax(0, .6fr) minmax(0, 1fr); }
+  .results-match__rounds li :is(strong, span) { overflow-wrap: anywhere; }
+}
+
+@media (max-width: 22.5rem) {
+  .app-shell .topbar { grid-template-columns: minmax(0, 1fr); }
+  .app-shell .topbar-actions { grid-column: 1; justify-self: stretch; width: 100%; }
+  .app-shell .topbar-preferences { margin-inline-start: auto; }
+  .app-shell .duck-race__map-options { grid-template-columns: minmax(0, 1fr); }
+  .app-shell .duck-race__distance-controls { justify-content: space-between; }
+  .app-shell .duck-race__map-field { flex: 1; }
+  .app-shell :is(.duck-race__actions, .kart-actions) select { max-width: none; }
+  .app-shell .setup-launch-bar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
+  .app-shell .setup-launch-bar .setup-start-button { width: 100%; }
+}
+
+@media (max-height: 34rem) and (min-width: 37rem) {
+  .app-shell .topbar { min-height: 0; margin-bottom: 8px; }
+  .app-shell .casino-stage-column {
+    display: grid;
+    grid-template-columns: minmax(9rem, .48fr) minmax(0, 1fr);
+    grid-template-areas: "heading wheel" "controls wheel";
+    grid-template-rows: auto 1fr;
+    align-items: start;
+    gap: 8px;
+  }
+  .app-shell .casino-stage-column .casino-stage-heading { grid-area: heading; }
+  .app-shell .casino-stage-column .casino-controls { grid-area: controls; }
+  .app-shell .casino-stage-column .roulette-stage { grid-area: wheel; min-height: 0; padding-block: 26px 22px; }
+  .app-shell .casino-stage .casino-roulette { width: min(84%, max(8rem, 53dvh), 520px); }
+  .app-shell .casino-stage .wheel-caption { max-width: 96%; min-width: 0; white-space: normal; }
+  .app-shell :is(.duck-race__arena, .kart-arena, .marble-arena) { height: clamp(155px, 53dvh, 290px); min-height: 0; }
+  .app-shell .duck-classic-viewport { width: min(100%, max(15rem, 112dvh)); }
+  .app-shell .race-settings summary { padding-block: 4px; }
+}
+
+@media (pointer: coarse) {
+  .app-shell :is(select, input, textarea) { font-size: 1rem; }
+  .app-shell :is(.topbar-button, .topbar-button--icon, .topbar-preferences > summary,
+    .race-settings summary, .circuit-picker button, .race-lap-select select, .kart-pedals button,
+    .marble-camera-control button, .marble-camera-control select) { min-height: 44px; }
+}
+@media (pointer: coarse) and (min-width: 37rem) and (max-height: 32rem) {
+  .kart-layout[data-kart-mode="practice"] .kart-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(8.5rem, 10rem);
+    align-items: center;
+  }
+  .kart-layout[data-kart-mode="practice"] .kart-main > :is(.kart-actions, .race-settings, .kart-error) { grid-column: 1 / -1; }
+  .kart-layout[data-kart-mode="practice"] .kart-driving { padding: 6px; }
+  .kart-layout[data-kart-mode="practice"] .kart-pedals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kart-layout[data-kart-mode="practice"] .kart-pedals button { min-width: 0; }
+}
