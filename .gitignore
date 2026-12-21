@@ -1,0 +1,35 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+dist-web
+instaladores
+Entrega
+.fortuna-cache
+1 Programa/native-marbles-prototype/target
+2 Instaladores/*.exe
+2 Instaladores/*.zip
+2 Instaladores/*.sig
+2 Instaladores/latest.json
+2 Instaladores/INSTRUCCIONES - LEER PRIMERO.txt
+*.local
+*.key
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
